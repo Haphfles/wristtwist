@@ -1,54 +1,52 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <title>Tilt maze</title>
-<meta name="claude:search" content="A calm, minimalist full-screen ball-in-a-maze puzzle game for phones, like a labyrinth toy built into the phone. The player tilts the phone to roll a ball (steel, glass, wood or air, each with its own weight and sound) through soft white channels to the ring, in round mazes of rings or straight mazes of lanes. Mazes grow with each level. Touch drag and arrow keys also work.">
+<meta name="claude:search" content="A calm full-screen ball-in-a-maze puzzle game for phones, like a round labyrinth toy built into the phone. The player tilts the phone to roll a ball from the outer ring to the centre. Four complete sets, wood, metal, glass and porcelain, each with its own surface, ball, lighting, weight and sound. Mazes grow with each level. Dragging and arrow keys also work.">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
-<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="theme-color" content="#fdfdfd">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="theme-color" content="#b98f63">
 <style>
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none;position:fixed;inset:0;width:100%}
-body{color-scheme:light;background:#fdfdfd;color:#000;font:500 16px/1.4 "Helvetica Neue",Helvetica,Arial,sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+body{color-scheme:light;background:#b98f63;color:#000;font:500 16px/1.4 "Helvetica Neue",Helvetica,Arial,sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 main{position:absolute;inset:0;touch-action:none;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
 canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
-[hidden]{display:none!important}
-#card{position:absolute;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);width:min(320px,100% - 32px);padding:20px 16px 10px;border-radius:34px;background:#fff;text-align:center;box-shadow:0 1px 4px #00000012,0 20px 60px #00000026}
-#balls button{padding:0 4px}
-#lvl{display:block;font-size:52px;line-height:1;font-weight:300;letter-spacing:-.03em}
-p{margin:6px 0 14px;text-wrap:balance}
-.row{display:flex;gap:4px}
-button{flex:1;font:inherit;min-height:48px;border:0;border-radius:24px;padding:0 10px;color:#000;background:none;cursor:pointer;touch-action:manipulation}
-button[aria-pressed=true]{background:#f1f1f1}
-#go{background:#000;color:#fff}
-.row+.row{margin-top:4px}
-button:focus-visible{outline:2px solid #000;outline-offset:2px}
+#ui{position:absolute;inset:auto 0 calc(36px + env(safe-area-inset-bottom,0px));display:grid;justify-items:center;gap:14px;padding:0 24px;pointer-events:none;transition:opacity .35s}
+#ui.off{opacity:0;visibility:hidden;transition:opacity .35s,visibility 0s .35s}
+#sets{display:flex;gap:8px;pointer-events:auto}
+#sets button{width:52px;height:52px;padding:0;border:0;border-radius:50%;background:none;display:grid;place-items:center;cursor:pointer;touch-action:manipulation}
+#sets i{width:30px;height:30px;border-radius:50%;box-shadow:0 2px 5px #0005;transition:transform .25s}
+#sets [aria-checked=true] i{transform:scale(1.45)}
+#sets button:focus-visible{outline:2px solid currentColor}
+p{margin:0;text-align:center;text-wrap:balance}
+@media (orientation:landscape) and (max-height:560px){#ui{inset:0 auto 0 calc(12px + env(safe-area-inset-left,0px));align-content:center;width:150px;padding:0}#sets{flex-wrap:wrap;justify-content:center}}
 </style></head><body>
-<main id="stage"><canvas id="c" aria-label="Maze with a ball"></canvas></main>
-<div id="card"><span id="lvl" aria-label="Level">1</span><p id="msg" role="status">Tilt to roll the ball to the ring. Tap the screen to pause.</p>
-<div class="row"><button id="round">Round</button><button id="straight">Straight</button></div>
-<div class="row" id="balls"><button id="steel">Steel</button><button id="glass">Glass</button><button id="wood">Wood</button><button id="air">Air</button></div>
-<div class="row"><button id="go">Tilt</button><button id="alt">Touch</button></div>
-<div class="row"><button id="speed">Normal</button><button id="snd">Sound on</button></div></div>
+<main id="stage"><canvas id="c" aria-label="Round maze with a ball"></canvas></main>
+<div id="ui"><div id="sets" role="radiogroup" aria-label="Material"></div><p id="msg" role="status">Tap to play</p></div>
 <script>
 {
 const $=i=>document.getElementById(i),cv=$('c'),RAD=Math.PI/180,TAU=Math.PI*2,clamp=(v,a,b)=>Math.min(b,Math.max(a,v)),ease=v=>{v=clamp(v,0,1);return v*v*(3-2*v)};
 const store={get:(k,d)=>{try{return JSON.parse(localStorage.getItem('tiltmaze.'+k))??d}catch{return d}},set:(k,v)=>{try{localStorage.setItem('tiltmaze.'+k,JSON.stringify(v))}catch{}}};
-// tuning, in lanes and seconds. The ball is as wide as the flat floor of its channel
-const R=.37,FAST=9,FULL=22*RAD,DEAD=.03,SPEEDS={gentle:.6,normal:1,quick:1.6};
-// the balls, heavy to light. acc: pull of a slope, drag: how soon it slows, soft: how quickly it answers, keep: speed kept round a corner, back: bounce, jolt: how far a quick move throws it
-// knock: [low thump, its strength, pitch, [tone, seconds, strength]...]   roll: strength of body, grain and wall, and how high they sound
-const BALLS={
-  steel:{look:0,acc:11.5,drag:.6,soft:7.5,fast:10,keep:.8,back:.1,jolt:.7,hop:.75,buzz:1.5,knock:[135,1.5,640,[[1,.42,.05],[2.76,.3,.034],[5.4,.17,.02],[8.93,.09,.012]]],roll:[1.45,.8,1.3,.72]},
-  glass:{look:1,acc:13,drag:.75,soft:12,fast:9,keep:.76,back:.26,jolt:1,hop:1,buzz:.8,knock:[210,.45,1480,[[1,.24,.06],[2.32,.17,.035],[4.25,.1,.022],[6.6,.06,.012]]],roll:[.5,1.25,1.5,1.75]},
-  wood:{look:2,acc:13,drag:1.35,soft:13,fast:8.5,keep:.7,back:.14,jolt:1,hop:1,buzz:1,knock:[170,1,265,[[1,.15,.1],[2.42,.08,.055],[4.15,.045,.04],[6.9,.022,.025]]],roll:[1,1.1,.8,1]},
-  air:{look:3,acc:19,drag:3,soft:24,fast:8,keep:.82,back:.42,jolt:1.7,hop:1.45,buzz:.4,knock:[260,.18,560,[[1,.05,.12],[1.93,.034,.06],[3.4,.02,.03]]],roll:[.22,.45,.3,1.5]}};
-let ball=store.get('ball','steel');if(!BALLS[ball])ball='steel';let B=BALLS[ball];
-const S=window.maze={kind:store.get('kind','round'),level:1,mode:null,playing:false,tx:0,ty:0,ax:0,ay:0,x:0,y:0,v:0,edge:null,node:0,s:0,done:0,born:0,jx:0,jy:0,z:0,vz:0,lx:0,ly:0};
-if(S.kind!=='straight')S.kind='round';S.level=store.get('level.'+S.kind,1);
-let speed=store.get('speed','normal'),sound=store.get('sound',true);if(!SPEEDS[speed])speed='normal';
+const R=.37,FAST=9,FULL=22*RAD,DEAD=.03;
+/* ---- the sets. Ball and board are one material, with its own light, weight and voice ----
+ weight  acc: pull of a slope, drag: how soon it slows, soft: how quickly it answers, keep: speed kept round a corner, back: bounce, jolt: how far a quick move throws it
+ light   shade: strength of [corners, cast shadow, slopes], ink: the mark in the middle, page and text: the colours round it
+ voice   modes: the tones it rings with, as [pitch in Hz, seconds, strength]; hard: how short the contact is, in ms (short is bright); click: the first instant
+         roll: [loudness, grain], note: overtones of the last chord as [ratio, seconds, strength] */
+const SETS={
+  wood:{look:0,acc:14,drag:1.25,soft:14,fast:8.5,keep:.72,back:.15,jolt:1.15,hop:1.1,buzz:.8,shade:[.34,.17,.22],ink:[.20,.11,.06],page:'#b98f63',text:'#2a1708',dot:'#d9ab78,#7a4a26 70%,#4d2b13',
+    modes:[[236,.06,.75],[412,.075,1],[695,.05,.7],[1010,.036,.5],[1480,.024,.34],[2150,.016,.2],[3100,.010,.1]],hard:.42,click:.10,roll:[1,.9],note:[[1,.42,1],[3.93,.10,.22],[9.3,.035,.06]]},
+  metal:{look:1,acc:11.5,drag:.6,soft:7.5,fast:10,keep:.8,back:.1,jolt:.7,hop:.75,buzz:1.6,shade:[.50,.22,.34],ink:[.07,.08,.09],page:'#7d8389',text:'#0c0f12',dot:'#fff,#8d959c 45%,#30363c',
+    modes:[[318,.16,.55],[742,.30,.5],[748,.27,.4],[1385,.26,.42],[1398,.22,.3],[2210,.20,.3],[3370,.15,.22],[3392,.13,.16],[4920,.10,.13],[6850,.06,.08]],hard:.13,click:.14,roll:[.75,.4],note:[[1,1.7,1],[2.76,.7,.28],[5.4,.3,.1],[8.9,.12,.04]]},
+  glass:{look:2,acc:13,drag:.75,soft:12,fast:9,keep:.76,back:.26,jolt:1,hop:1,buzz:.8,shade:[.24,.10,.12],ink:[.05,.24,.28],page:'#9fdbe4',text:'#062c31',dot:'#fff,#bfe6e8 50%,#4d9299',
+    modes:[[690,.05,.35],[1540,.13,.8],[2420,.15,.7],[2436,.12,.5],[3710,.11,.45],[5230,.08,.3],[7150,.05,.18],[9300,.03,.1]],hard:.10,click:.10,roll:[.55,.35],note:[[1,1.5,1],[2.32,.6,.2],[4.25,.25,.08]]},
+  porcelain:{look:3,acc:12.5,drag:.8,soft:11,fast:9,keep:.77,back:.2,jolt:.95,hop:.95,buzz:1,shade:[.15,.05,.09],ink:[.05,.05,.05],page:'#fcfcfc',text:'#111',dot:'#fff 6%,#3a3a3a 22%,#000 75%',
+    modes:[[520,.045,.5],[1120,.075,1],[1905,.06,.65],[2870,.042,.42],[2895,.036,.3],[4240,.028,.24],[6100,.016,.13]],hard:.16,click:.12,roll:[.65,.5],note:[[1,.8,1],[2.9,.26,.2],[5.6,.1,.08]]}};
+let kind=store.get('set','wood');if(!SETS[kind])kind='wood';let B=SETS[kind];
+const S=window.maze={level:store.get('level.round',1),mode:null,playing:false,tx:0,ty:0,ax:0,ay:0,x:0,y:0,v:0,edge:null,node:0,s:0,done:0,born:0,jx:0,jy:0,z:0,vz:0,lx:0,ly:0};
 
-/* ---- maze: points joined by channels, which are straight or part of a circle ---- */
+/* ---- maze ---- */
 const rng=s=>()=>{s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
-function shape(n){if(S.kind==='round')return[Math.min(4+Math.floor(n/3),6),0];const v=view(),q=clamp(Math.max(v.w/v.h,v.h/v.w),1,2.4),a=Math.min(5+Math.floor(n/3),8),b=Math.round(a*q);return v.w>v.h?[b,a]:[a,b]}
+const shape=n=>Math.min(4+Math.floor(n/3),6);
 // whole rings, each closed off by a wall or two, with openings from one to the next: one way between any two places
 function rings(A,n,r){
   const c=A+.5,pts=[{x:c,y:c}],edges=[],turn=a=>(a%TAU+TAU)%TAU,gap=(a,b)=>{const d=Math.abs(turn(a)-turn(b));return Math.min(d,TAU-d)};
@@ -63,26 +61,20 @@ function rings(A,n,r){
   for(let k=1;k<=A;k++)for(const q of parts[k]){const a=point(k,q.a),b=point(k,q.b);if(k===A)tips.push(a,b);const on=[[q.a,a],...q.on.sort((x,y)=>x[0]-y[0]),[q.b,b]];for(let i=1;i<on.length;i++)if(on[i][0]-on[i-1][0]>1e-4)edges.push({a:on[i-1][1],b:on[i][1],cx:c,cy:c,r:k,a0:on[i-1][0],da:on[i][0]-on[i-1][0],len:(on[i][0]-on[i-1][0])*k})}
   return{pts,edges,tips,W:A*2+1,H:A*2+1,goal:0};
 }
-function lanes(W,H,r){
-  const pts=[],near=[],edges=[];for(let y=0;y<H;y++)for(let x=0;x<W;x++){pts.push({x:x+.5,y:y+.5});near.push([])}
-  const join=(a,b,ux,uy)=>{const e={a,b,len:1,ux,uy};near[a].push(e);near[b].push(e)};for(let y=0;y<H;y++)for(let x=0;x<W;x++){if(x<W-1)join(y*W+x,y*W+x+1,1,0);if(y<H-1)join(y*W+x,(y+1)*W+x,0,1)}
-  const goal=W*H-1,seen=new Set([0]),st=[0];while(st.length){const c=st.at(-1),o=c===goal?[]:near[c].filter(e=>!seen.has(e.a===c?e.b:e.a));if(!o.length){st.pop();continue}const e=o[r()*o.length|0],m=e.a===c?e.b:e.a;seen.add(m);edges.push(e);st.push(m)}
-  return{pts,edges,tips:[0],W,H,goal};
-}
 function build(n){
-  const r=rng(n*7919+(S.kind==='round'?41:0)),[A,B]=shape(n);let best=null;
+  const r=rng(n*7919+41),A=shape(n);let best=null;
   // a few tries, keeping the one with the longest way home
-  for(let i=0;i<400&&(i<(S.kind==='round'?14:3)||!best);i++){const m=S.kind==='round'?rings(A,n,r):lanes(A,B,r);if(!m)continue;
+  for(let i=0;i<400&&(i<14||!best);i++){const m=rings(A,n,r);if(!m)continue;
     m.ways=m.pts.map(()=>[]);for(const e of m.edges){m.ways[e.a].push(e);m.ways[e.b].push(e)}
     const back={},far={[m.goal]:0},q=[m.goal];for(const c of q)for(const e of m.ways[c]){const o=e.a===c?e.b:e.a;if(o in far)continue;far[o]=far[c]+e.len;back[o]=c;q.push(o)}
     m.from=m.tips.reduce((a,b)=>far[b]>far[a]?b:a);m.far=far[m.from];m.path=[];for(let c=m.from;c!==undefined;c=back[c])m.path.push(c);if(!best||m.far>best.far)best=m}
-  Object.assign(S,best,{A,B});
+  Object.assign(S,best);
 }
 const at=(e,s)=>{if(!e.r)return[S.pts[e.a].x+e.ux*s,S.pts[e.a].y+e.uy*s];const t=e.a0+s/e.r;return[e.cx+Math.cos(t)*e.r,e.cy+Math.sin(t)*e.r]};
 const along=(e,s)=>{if(!e.r)return[e.ux,e.uy];const t=e.a0+s/e.r;return[-Math.sin(t),Math.cos(t)]};
 // the way out of a point into a channel
 const out=(e,n)=>{const f=e.a===n,[x,y]=along(e,f?0:e.len);return f?[x,y]:[-x,-y]};
-function load(){build(S.level);S.edge=null;S.node=S.from;S.v=0;S.ax=S.ay=0;S.done=0;S.born=0;S.z=S.vz=S.jx=S.jy=0;S.x=S.px=S.pts[S.from].x;S.y=S.py=S.pts[S.from].y;$('lvl').textContent=S.level;for(const k of['round','straight'])$(k).setAttribute('aria-pressed',S.kind===k);carve();size()}
+function load(){build(S.level);S.edge=null;S.node=S.from;S.v=S.ax=S.ay=S.done=S.born=S.z=S.vz=S.jx=S.jy=0;S.x=S.px=S.pts[S.from].x;S.y=S.py=S.pts[S.from].y;carve();size()}
 
 /* ---- tilt ---- */
 let rest=null,heard=0;
@@ -115,54 +107,69 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
 async function askMotion(){
   if(asking&&!perms)await Promise.race([asking,wait(4000)]);
   // iPhone only asks during the tap itself, so call it first unless the frame still has to say yes
-  if(perms&&permState!=='granted'&&permState!=='unavailable'){const r=await perms.request(['motion']);permState=await perms.state('motion');if(permState==='denied')return'Motion was not allowed. Reload the page to be asked again.';void r}
+  if(perms&&permState!=='granted'&&permState!=='unavailable'){const r=await perms.request(['motion']);permState=await perms.state('motion');if(permState==='denied')return'Motion is off. Tap to play by dragging.';void r}
   const asks=[window.DeviceOrientationEvent,window.DeviceMotionEvent].filter(E=>typeof E?.requestPermission==='function');
-  if(asks.length){try{const r=await Promise.all(asks.map(E=>E.requestPermission()));if(r.includes('denied'))return'Motion was not allowed. Close the tab, reopen the link and choose Allow.'}catch{if(permState==='granted')return'Tap Tilt once more.'}}
+  if(asks.length){try{const r=await Promise.all(asks.map(E=>E.requestPermission()));if(r.includes('denied'))return'Motion is off. Tap to play by dragging.'}catch{if(permState==='granted')return'Tap once more.'}}
   const t=performance.now();while(performance.now()-t<1300){if(heard>t-300)return'';await wait(50)}
-  return'No motion here. On a phone, open the link in Safari or Chrome, not the Claude app.';
+  return'No motion here: open the link in Safari or Chrome. Tap to play by dragging.';
 }
 
-/* ---- touch and keys ---- */
-let grab=null;const keys={};
-$('stage').addEventListener('pointerdown',e=>{if(!S.playing||grab)return;grab={id:e.pointerId,x:e.clientX,y:e.clientY,t:performance.now(),far:0};$('stage').setPointerCapture(e.pointerId)});
-$('stage').addEventListener('pointermove',e=>{if(grab?.id!==e.pointerId)return;const x=e.clientX-grab.x,y=e.clientY-grab.y;grab.far=Math.max(grab.far,Math.hypot(x,y));if(S.mode==='touch'){S.tx=clamp(x/70,-1,1);S.ty=clamp(y/70,-1,1)}});
-for(const n of['pointerup','pointercancel'])$('stage').addEventListener(n,e=>{if(grab?.id!==e.pointerId)return;const tap=n==='pointerup'&&grab.far<10&&performance.now()-grab.t<350;grab=null;if(S.mode==='touch')S.tx=S.ty=0;if(tap&&S.playing)pause()});
-const key=(e,v)=>{if(!e.key.startsWith('Arrow')||S.mode!=='touch')return;e.preventDefault();keys[e.key]=v;S.tx=((keys.ArrowRight|0)-(keys.ArrowLeft|0))*.7;S.ty=((keys.ArrowDown|0)-(keys.ArrowUp|0))*.7};
-addEventListener('keydown',e=>key(e,1));addEventListener('keyup',e=>key(e,0));addEventListener('keydown',e=>{if(e.key==='Escape'&&S.playing)pause()});
+/* ---- dragging and keys, where there is no motion ---- */
+let grab=null,tapped=false;const keys={};
+$('stage').addEventListener('pointerdown',e=>{if(grab)return;grab={id:e.pointerId,x:e.clientX,y:e.clientY,t:performance.now(),far:0};tapped=false;$('stage').setPointerCapture(e.pointerId)});
+$('stage').addEventListener('pointermove',e=>{if(grab?.id!==e.pointerId)return;const x=e.clientX-grab.x,y=e.clientY-grab.y;grab.far=Math.max(grab.far,Math.hypot(x,y));if(S.mode==='touch'&&S.playing){S.tx=clamp(x/70,-1,1);S.ty=clamp(y/70,-1,1)}});
+for(const n of['pointerup','pointercancel'])$('stage').addEventListener(n,e=>{if(grab?.id!==e.pointerId)return;tapped=n==='pointerup'&&grab.far<10&&performance.now()-grab.t<450;grab=null;if(S.mode==='touch')S.tx=S.ty=0});
+const key=(e,v)=>{if(!e.key.startsWith('Arrow')||S.mode!=='touch'||!S.playing)return;e.preventDefault();keys[e.key]=v;S.tx=((keys.ArrowRight|0)-(keys.ArrowLeft|0))*.7;S.ty=((keys.ArrowDown|0)-(keys.ArrowUp|0))*.7};
+addEventListener('keydown',e=>{key(e,1);if(e.key==='Escape'&&S.playing)pause();if((e.key===' '||e.key==='Enter')&&!e.repeat&&e.target===document.body){S.playing?pause():play()}});addEventListener('keyup',e=>key(e,0));
 
-/* ---- sound: all of it comes from where the ball is, and is made from how it moves ---- */
-let ac=null,bus=null,roll=null,lastTap=0;
-const now=(p,v,t=.03)=>p.setTargetAtTime(v,ac.currentTime,t);
-function tone(f,d,v,at=0,to=f){if(!sound||!ac)return;const o=ac.createOscillator(),a=ac.createGain(),t=ac.currentTime+at;o.frequency.setValueAtTime(f,t);if(to!==f)o.frequency.exponentialRampToValueAtTime(to,t+d*.6);a.gain.setValueAtTime(.0001,t);a.gain.exponentialRampToValueAtTime(v,t+.004);a.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(a).connect(bus);o.start(t);o.stop(t+d+.02)}
-// a knock: a thump for its weight and a few tones for what it is made of, never twice the same; harder is brighter
-function tap(v){
-  const n=performance.now();if(v<.6||n-lastTap<45)return;lastTap=n;const k=Math.min(1,v/7),[low,weight,f,tones]=B.knock,o=1+(Math.random()-.5)*.07+k*.05;
-  tone(low*o*1.35,.1+.05*weight,(.05+.15*k)*weight,0,low*o);
-  tones.forEach(([m,d,g],i)=>tone(f*o*m*(1+(Math.random()-.5)*.02),d*(.85+Math.random()*.3),g*(.12+.88*Math.pow(k,1+i*.35))*(.8+Math.random()*.4)));
-  if(sound)navigator.vibrate?.(Math.round((4+k*9)*B.buzz));
+/* ---- sound. Everything is struck: a hit is one blow, and rolling is a stream of tiny ones as the ball runs over the grain of the floor.
+   What rings is always the material, so its pitch stays put; speed only makes the blows come faster and harder ---- */
+let ac=null,bus=null,roll=null,lastHit=0,bank={};
+const PLACE={wall:[1,1],graze:[1.16,.5],floor:[.8,.8],cup:[.64,1.35]};
+const now=(p,v,t=.04)=>p.setTargetAtTime(v,ac.currentTime,t);
+function ring(modes,secs,hard,click){
+  const sr=ac.sampleRate,n=Math.ceil(sr*secs),b=ac.createBuffer(1,n,sr),d=b.getChannelData(0);
+  for(const[f,t,g]of modes){if(f>sr*.45)continue;const w=TAU*f/sr,k=Math.exp(-1/(t*sr/2.3)),x=f*hard/1000,amp=g/(1+4*x*x);let re=0,im=amp;const c=Math.cos(w)*k,s=Math.sin(w)*k;for(let i=0;i<n;i++){d[i]+=re;const q=re*c+im*s;im=im*c-re*s;re=q}}
+  let l=0;for(let i=0;i<sr*.006;i++){l+=(Math.random()*2-1-l)*.6;d[i]+=l*click*4*Math.exp(-i/(sr*.0009))}
+  const up=sr*hard/1000;for(let i=0;i<up;i++)d[i]*=i/up;let pk=0;for(const v of d)pk=Math.max(pk,Math.abs(v));for(let i=0;i<n;i++)d[i]*=.85/pk*Math.min(1,(n-i)/(sr*.01));return b;
+}
+// each place in the maze is hit a little differently every time
+function voice(){return bank[kind]??=(()=>{const o={};for(const[w,[p,t]]of Object.entries(PLACE))o[w]=[0,1,2].map(()=>ring(B.modes.map(([f,s,g])=>[f*p*(1+(Math.random()-.5)*.03),s*t*(.9+Math.random()*.2),g*(.65+Math.random()*.7)]),Math.max(...B.modes.map(m=>m[1]))*t*2.6+.03,B.hard,B.click));o.note=ring(B.note.map(([r,s,g])=>[523.25*r,s,g]),B.note[0][1]*2,.3,.01);return o})()}
+function play1(buf,gain,at=0,rate=1,cut=18000){const s=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain();s.buffer=buf;s.playbackRate.value=rate;f.type='lowpass';f.frequency.value=cut;f.Q.value=.3;g.gain.value=gain;s.connect(f).connect(g).connect(bus);s.start(ac.currentTime+at)}
+function hit(v,where='wall',at=0){
+  const n=performance.now()+at*1000;if(v<.35||(!at&&n-lastHit<40))return;lastHit=n;const k=Math.min(1,v/7);
+  if(ac)play1(voice()[where][Math.random()*3|0],.04+.62*Math.pow(k,1.35),at,1,900+15000*Math.pow(k,1.2));
+  if(!at)navigator.vibrate?.(Math.round((3+k*10)*B.buzz));
+}
+function tune(){
+  if(!roll)return;const top=B.modes.slice(0,6);roll.on=B;
+  roll.res.forEach((q,i)=>{const m=top[i];q.f.frequency.setValueAtTime(m[0]*.9,ac.currentTime);q.f.Q.setValueAtTime(clamp(m[0]*m[1]*1.1,2.5,26),ac.currentTime);q.g.gain.setValueAtTime(m[2]*Math.sqrt(q.f.Q.value)*.5,ac.currentTime)});
 }
 function wake(){
   try{if(!ac){
-    ac=new(window.AudioContext||webkitAudioContext)();bus=ac.createStereoPanner?ac.createStereoPanner():ac.createGain();{const up=ac.createGain(),safe=ac.createDynamicsCompressor();up.gain.value=2.4;safe.threshold.value=-10;safe.ratio.value=8;safe.attack.value=.002;bus.connect(up).connect(safe).connect(ac.destination)}
-    const b=ac.createBuffer(1,ac.sampleRate*3,ac.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
-    // the body of the roll, the grain of the floor, and the wall it leans on in a curve; all swell gently as the ball turns over
-    const src=ac.createBufferSource(),turn=ac.createGain(),lfo=ac.createOscillator(),deep=ac.createGain(),all=ac.createGain(),lane=(type,f,q)=>{const F=ac.createBiquadFilter(),G=ac.createGain();F.type=type;F.frequency.value=f;F.Q.value=q;G.gain.value=0;src.connect(F).connect(G).connect(turn);return{f:F.frequency,g:G.gain}};
-    src.buffer=b;src.loop=true;deep.gain.value=.22;lfo.connect(deep).connect(turn.gain);turn.connect(all).connect(bus);
-    roll={body:lane('lowpass',160,.7),grain:lane('bandpass',700,.9),wall:lane('bandpass',1500,2.2),rate:src.playbackRate,turn:lfo.frequency};src.start();lfo.start();
+    ac=new(window.AudioContext||webkitAudioContext)();const sr=ac.sampleRate;bus=ac.createStereoPanner?ac.createStereoPanner():ac.createGain();
+    // a small quiet room round the phone
+    const room=ac.createConvolver(),wet=ac.createGain(),safe=ac.createWaveShaper(),ir=ac.createBuffer(2,sr*.32,sr);for(let c=0;c<2;c++){const d=ir.getChannelData(c);let l=0;for(let i=0;i<d.length;i++){l+=(Math.random()*2-1-l)*.35;d[i]=l*Math.exp(-i/(sr*.055))}}
+    room.buffer=ir;wet.gain.value=.22;safe.curve=Float32Array.from({length:2049},(_,i)=>{const x=i/1024-1,a=Math.abs(x);return Math.sign(x)*(a<.6?a:.6+.35*Math.tanh((a-.6)/.35))}); // only the very loudest peaks are rounded off, so a hit keeps its edge
+    const up=ac.createGain();up.gain.value=1.5;bus.connect(up);up.connect(safe);up.connect(room).connect(wet).connect(safe);safe.connect(ac.destination);
+    // the floor under the ball, as a long run of tiny bumps: many small ones, a few larger
+    const b=ac.createBuffer(1,sr*5,sr),d=b.getChannelData(0);for(let i=0;i<d.length;){d[i]+=(Math.random()<.5?-1:1)*Math.pow(Math.random(),3.2);i+=1+(-Math.log(1-Math.random())*sr/900|0)}
+    const src=ac.createBufferSource(),touch=ac.createBiquadFilter(),touch2=ac.createBiquadFilter(),all=ac.createGain();src.buffer=b;src.loop=true;touch.type=touch2.type='lowpass';touch.Q.value=touch2.Q.value=.4;all.gain.value=0;src.connect(touch).connect(touch2);
+    const res=[0,1,2,3,4,5].map(()=>{const f=ac.createBiquadFilter(),g=ac.createGain();f.type='bandpass';touch2.connect(f).connect(g).connect(all);return{f,g}});all.connect(bus);src.start();roll={src,touch,touch2,all,res};tune();
   }ac.resume()}catch{}
   navigator.wakeLock?.request('screen').catch(()=>{});
 }
 function hum(){
-  if(!roll)return;const v=S.playing&&sound&&!S.z&&S.edge?Math.abs(S.v)/FAST:0,c=S.edge?.r?v*v/Math.sqrt(S.edge.r):0,t=v<.01?.012:.04,[g1,g2,g3,up]=B.roll;
-  now(roll.body.g,.34*g1*Math.pow(v,.8),t);now(roll.body.f,(240+v*460)*up);now(roll.grain.g,.075*g2*v,t);now(roll.grain.f,(420+v*1100)*up);now(roll.wall.g,.09*g3*c,t);now(roll.wall.f,(1100+v*900)*up);now(roll.rate,.6+v*.7);now(roll.turn,.4+v*FAST/(TAU*R));
-  if(bus.pan)now(bus.pan,clamp((S.px/S.W-.5)*1.5,-.8,.8));
+  if(!roll)return;if(roll.on!==B)tune();const v=S.playing&&!S.z&&S.edge?Math.abs(S.v)/FAST:0,[loud,grain]=B.roll;
+  now(roll.all.gain,loud*16*Math.pow(v,1.25)/(.35+v),v<.01?.015:.06);now(roll.src.playbackRate,.3+v*1.5*(.6+grain*.6),.08);const f=500+4200*Math.pow(v,.9);now(roll.touch.frequency,f,.08);now(roll.touch2.frequency,f*1.6,.08);
+  if(bus.pan)now(bus.pan,clamp((S.px/S.W-.5)*1.4,-.7,.7));
 }
 
 /* ---- rolling: the ball keeps to the middle of its channel, so it never catches on a corner ---- */
 function enter(e,n,v){S.edge=e;S.s=e.a===n?0:e.len;S.v=e.a===n?v:-v}
 function step(dt){
-  const m=1-Math.exp(-B.soft*dt),k=B.acc*SPEEDS[speed];S.ax+=(S.tx-S.ax)*m;S.ay+=(S.ty-S.ay)*m;
-  if(S.vz||S.z>0){S.vz-=15*dt;S.z+=S.vz*dt;if(S.z<=0){const v=-S.vz;S.z=0;S.vz=v>.9?v*(.2+B.back*.8):0;tap(v*1.5)}}
+  const m=1-Math.exp(-B.soft*dt),k=B.acc;S.ax+=(S.tx-S.ax)*m;S.ay+=(S.ty-S.ay)*m;
+  if(S.vz||S.z>0){S.vz-=15*dt;S.z+=S.vz*dt;if(S.z<=0){const v=-S.vz;S.z=0;S.vz=v>.9?v*(.2+B.back*.8):0;hit(v*1.6,'floor')}}
   const gx=S.ax+S.jx*B.jolt,gy=S.ay+S.jy*B.jolt,pull=(e,n)=>{const[x,y]=out(e,n);return x*gx+y*gy};
   if(!S.edge){let best=null,p=.03;for(const e of S.ways[S.node]){const q=pull(e,S.node);if(q>p){p=q;best=e}}if(!best){S.v=0;return}enter(best,S.node,0)}
   const e=S.edge,[tx,ty]=along(e,S.s);S.v=clamp((S.v+(tx*gx+ty*gy)*k*dt)*Math.exp(-B.drag*dt),-B.fast,B.fast);S.s+=S.v*dt;
@@ -171,39 +178,51 @@ function step(dt){
   const n=S.s<=0?e.a:e.b,v=Math.abs(S.v),[bx,by]=out(e,n),over=S.s<=0?-S.s:S.s-e.len;S.node=n;
   if(n===S.goal){S.edge=null;S.v=0;return win(v)}
   // a heavy ball is slow to gather speed, but it goes by where the phone leans at this moment
-  const wish=(e,n)=>{const[x,y]=out(e,n);return x*(S.tx+S.jx*B.jolt)+y*(S.ty+S.jy*B.jolt)};let on=null,side=null,sp=.04;for(const o of S.ways[n]){if(o===e)continue;const[x,y]=out(o,n);if(-(x*bx+y*by)>.5)on=o;else{const q=wish(o,n);if(q>sp){sp=q;side=o}}}
+  const wish=(e,n)=>{const[x,y]=out(e,n);return x*(S.tx+S.jx*B.jolt)+y*(S.ty+S.jy*B.jolt)};let on=null,side=null,sp=.04;
+  for(const o of S.ways[n]){if(o===e)continue;const[x,y]=out(o,n);if(-(x*bx+y*by)>.5)on=o;else{const q=wish(o,n);if(q>sp){sp=q;side=o}}}
   if(on&&!(side&&sp>Math.max(.1,wish(on,n)))){enter(on,n,v)}
-  else if(side){tap(v*.45);enter(side,n,v*B.keep)}
-  else{tap(v);if(v>1.5){S.v*=-B.back;S.s=clamp(S.s,0,e.len)}else{S.edge=null;S.v=0}return}
+  else if(side){hit(v*.55,on?'graze':'wall');enter(side,n,v*B.keep)}
+  else{hit(v);if(v>1.5){S.v*=-B.back;S.s=clamp(S.s,0,e.len)}else{S.edge=null;S.v=0}return}
   S.s=S.edge.a===n?Math.min(over,S.edge.len*.5):S.edge.len-Math.min(over,S.edge.len*.5);
 }
-let state='ready';
-function card(s,a,b){state=s;S.playing=false;S.tx=S.ty=0;$('go').textContent=a;$('alt').textContent=b;$('card').hidden=false}
-function pause(){$('msg').textContent='Paused';card('paused','Resume','Restart')}
-// the ball settles, a ripple runs out from it, and the next maze fades in by itself
-function win(v){S.playing=false;S.done=.0001;tap(Math.max(2,v));[0,4,7,12,16].forEach((s,i)=>tone(261.6*2**((s+[0,2,5][S.level%3])/12),1.5,.075,.05+i*.085));if(sound)navigator.vibrate?.([12,60,18])}
-function start(){rest=null;S.tx=S.ty=0;S.playing=true;state='playing';$('card').hidden=true}
+// it drops into the cup and settles, a few notes are played on the same material, and the next maze is carved
+function win(v){S.playing=false;S.done=.0001;v=Math.max(3.2,v);hit(v,'cup');hit(v*.45,'cup',.105);hit(v*.22,'cup',.17);hit(v*.12,'cup',.21);if(ac)[0,4,7,12].forEach((s,i)=>play1(voice().note,.26,.3+i*.1,2**((s+[0,2,5][S.level%3])/12)));navigator.vibrate?.([12,60,18])}
+
+/* ---- one tap plays, another pauses ---- */
+let state='ready',busy=false,drag=!matchMedia('(pointer:coarse)').matches;
+function pause(){S.playing=false;S.tx=S.ty=0;state='paused';say('Tap to continue')}
+const say=t=>{$('msg').textContent=t;$('ui').className=''};
 // the whole screen, where the browser allows it, and no turning of the picture while the phone is tilted
 async function fill(){const d=document.documentElement;if(document.fullscreenElement||!d.requestFullscreen||!matchMedia('(pointer:coarse)').matches)return;try{await d.requestFullscreen({navigationUI:'hide'});await screen.orientation?.lock?.('portrait').catch(()=>{});await wait(250)}catch{}}
-$('go').onclick=async()=>{
-  wake();if(state==='paused'){await fill();if(!fitsShape()&&!S.edge&&S.node===S.from)load();return start()}
-  $('go').disabled=true;let bad;try{const m=askMotion();if(!asking)await fill();bad=await m;if(asking&&!bad)await fill()}catch{bad='Motion could not be switched on here. Touch works anywhere.'}
-  $('go').disabled=false;if(bad)$('msg').textContent=bad;else{S.mode='tilt';if(!fitsShape())load();start()}
-};
-$('alt').onclick=async()=>{wake();await fill();if(state==='ready')S.mode='touch';if(state!=='ready'||!fitsShape())load();start()};
-for(const k of['round','straight'])$(k).onclick=()=>{if(S.kind===k)return;S.kind=k;store.set('kind',k);S.level=store.get('level.'+k,1);load()};
-for(const k of Object.keys(BALLS))$(k).onclick=()=>{ball=k;B=BALLS[k];store.set('ball',k);wake();lastTap=0;tap(4.5);label()};
-const label=()=>{for(const k of Object.keys(BALLS))$(k).setAttribute('aria-pressed',k===ball);$('speed').textContent=speed[0].toUpperCase()+speed.slice(1);$('snd').textContent='Sound '+(sound?'on':'off')};
-$('speed').onclick=()=>{const k=Object.keys(SPEEDS);speed=k[(k.indexOf(speed)+1)%k.length];store.set('speed',speed);label()};
-$('snd').onclick=()=>{sound=!sound;store.set('sound',sound);label()};
+async function play(){
+  if(busy||S.done)return;wake();
+  if(!S.mode){
+    if(drag)S.mode='touch';
+    else{busy=true;let bad;try{const m=askMotion();if(!asking)await fill();bad=await m;if(asking&&!bad)await fill()}catch{bad='Motion is off. Tap to play by dragging.'}busy=false;if(bad){drag=!bad.startsWith('Tap');return say(bad)}S.mode='tilt'}
+  }else await fill();
+  rest=null;S.tx=S.ty=0;S.playing=true;state='playing';$('ui').className='off';
+}
+$('stage').addEventListener('click',()=>{if(!tapped)return;tapped=false;S.playing?pause():play()});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&S.playing)pause()});
+$('sets').innerHTML=Object.entries(SETS).map(([k,o])=>`<button id="${k}" role="radio" aria-label="${k}"><i style="background:radial-gradient(circle at 34% 30%,${o.dot})"></i></button>`).join('');
+function dress(){for(const k in SETS)$(k).setAttribute('aria-checked',k===kind);document.body.style.background=B.page;document.body.style.color=B.text;document.querySelector('meta[name=theme-color]').content=B.page}
+for(const k in SETS)$(k).onclick=()=>{kind=k;B=SETS[k];store.set('set',k);dress();size();wake();lastHit=0;hit(5)};
 
-/* ---- picture: the channels are carved into white and lit once per maze; after that only the ball is drawn ---- */
+/* ---- picture. Once per maze: the channels are carved and their light and surface worked out. Then, each frame: shine, ball and shadow, which follow the way the phone leans ---- */
 const DEEP=.5,PX=36,EDGE=1,gl=cv.getContext('webgl2',{antialias:false,alpha:false});
-if(!gl)$('msg').textContent='This browser cannot draw the maze. Try a newer Safari or Chrome.';
-const prog=fs=>{const p=gl.createProgram();for(const[t,s]of[[gl.VERTEX_SHADER,'#version 300 es\nvoid main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.-1.,0.,1.);}'],[gl.FRAGMENT_SHADER,'#version 300 es\nprecision highp float;precision highp sampler2D;uniform vec2 px,org,mid;uniform float u,D;out vec4 c;\n#define DEEP '+DEEP.toFixed(2)+'\n#define R '+R.toFixed(3)+'\n'+fs]]){const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(o));gl.attachShader(p,o)}gl.linkProgram(p);const L={};return{p,u:n=>L[n]??=gl.getUniformLocation(p,n)}};
-const HASH='float hash(vec2 p){p=fract(p*vec2(.1031,.1130));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}';
-const LIT=gl&&prog(`uniform sampler2D dist;uniform vec2 span,goal;${HASH}
+if(!gl)say('This browser cannot draw the maze. Try a newer Safari or Chrome.');
+const prog=fs=>{const p=gl.createProgram();for(const[t,s]of[[gl.VERTEX_SHADER,'#version 300 es\nvoid main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.-1.,0.,1.);}'],[gl.FRAGMENT_SHADER,`#version 300 es
+precision highp float;precision highp int;precision highp sampler2D;uniform vec2 px,org,mid,goal;uniform float u,D;uniform int look;
+#define DEEP ${DEEP.toFixed(2)}
+#define R ${R.toFixed(3)}
+float hash(vec2 p){p=fract(p*vec2(.1031,.1130));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}
+float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);i+=57.;return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
+// a solid piece of wood: the rings of the trunk run through it, so a carved wall shows them turning down
+vec3 timber(vec3 p,vec3 pale,vec3 deep){float t=length(vec2(p.x*.62+(noise(p.xy*vec2(.22,.09))-.5)*1.7-1.1,p.z*.5+2.3+p.y*.045))*6.5+(noise(p.xy*vec2(1.3,.22))-.5)*.45,s=fract(t);
+ float w=smoothstep(.0,.82,s)*(1.-smoothstep(.84,1.,s)),fine=.6*noise(vec2(p.x*70.+p.z*20.,p.y*2.2))+.4*noise(vec2(p.x*150.+p.z*40.,p.y*5.)),pore=smoothstep(.70,.95,noise(vec2(p.x*62.+p.z*18.,p.y*2.6)));
+ return mix(pale,deep,w*.42+.10*(noise(p.xy*vec2(.5,.2))-.5))*(1.-.11*(fine-.5)-.10*pore);}
+${fs}`]]){const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(o));gl.attachShader(p,o)}gl.linkProgram(p);const L={};return{p,u:n=>L[n]??=gl.getUniformLocation(p,n)}};
+const LIT=gl&&prog(`uniform sampler2D dist;uniform vec2 span;uniform vec3 shade,ink;layout(location=0)out vec4 o0;layout(location=1)out vec4 o1;layout(location=2)out vec4 o2;
 float hgt(vec2 p){float d=texture(dist,(p+${EDGE.toFixed(1)})/span).r;float k=clamp((d-.25)/.2,0.,1.);return DEEP*k*k*k*(k*(k*6.-15.)+10.);}
 void main(){vec2 s=vec2(gl_FragCoord.x,px.y-gl_FragCoord.y),P=org+s/u,go=(P-mid)/D;
  float t=0.,a=0.;for(int i=0;i<40;i++){t=DEEP*float(i+1)/40.;if(DEEP-t<=hgt(P+go*t))break;a=t;}
@@ -213,30 +232,49 @@ void main(){vec2 s=vec2(gl_FragCoord.x,px.y-gl_FragCoord.y),P=org+s/u,go=(P-mid)
  // lit three times: as it lies, and with the lamp moved for a lean to the right and a lean towards you
  vec3 v;for(int c3=0;c3<3;c3++){vec2 L=vec2(-.5,-.62)-(c3==1?vec2(.42,0.):c3==2?vec2(0.,.42):vec2(0.));float az=atan(L.y,L.x),k=1.25/length(L)/1.57,sun=0.;
   for(int i=0;i<5;i++){float w=az+.2*(float(i)-2.),m=0.;vec2 q=vec2(cos(w),sin(w));for(int j=1;j<15;j++){float l=.06*float(j);m=max(m,(hgt(p+q*l)-z)/l);}sun+=1.-smoothstep(.35*k,1.7*k,m);}sun/=5.;
-  vec3 lamp=normalize(vec3(L,1.25));float face=dot(n,lamp)/lamp.z-1.;v[c3]=.994-.135*(1.-ao)-.045*(1.-sun)+.08*max(min(face,0.),-1.2)+.02*min(max(face,0.),1.);}
- float g=length(p-goal),w=1.5/u;v=mix(v,vec3(.05),smoothstep(.235+w,.235-w,g)*smoothstep(.185-w,.185+w,g));
- c=vec4(v,1.);}`);
-const SHOW=gl&&prog(`uniform sampler2D board;uniform vec2 ball,lean;uniform float shut,wave,hop;uniform vec2 goal;uniform int look;uniform mat3 spin;${HASH}
-float floorAt(vec2 f){vec3 l=texture(board,f/px).rgb;return clamp(l.r+lean.x*(l.g-l.r)+lean.y*(l.b-l.r),0.,1.);}
-void main(){vec2 s=vec2(gl_FragCoord.x,px.y-gl_FragCoord.y),P=org+s/u;float v=floorAt(gl_FragCoord.xy);vec2 L=vec2(-.5,-.62)-.42*lean;
+  vec3 lamp=normalize(vec3(L,1.25));float face=dot(n,lamp)/lamp.z-1.;v[c3]=.96-shade.x*(1.-ao)-shade.y*(1.-sun)+shade.z*max(min(face,0.),-1.2)+.10*min(max(face,0.),.4);}
+ vec2 g=p-goal;float r=length(g);vec3 alb;float grain=.5;
+ if(look==0){alb=timber(vec3(p,z),vec3(.88,.70,.50),vec3(.70,.50,.33));grain=noise(vec2(p.x*46.,p.y*2.6));}
+ else if(look==1){vec2 q=g/max(r,.01);grain=.6*noise(vec2(r*62.,3.+q.x*1.3))+.4*noise(vec2(r*150.,9.+q.y*1.3));alb=vec3(.60,.625,.65)*(.93+.14*grain);}
+ else if(look==2){alb=mix(vec3(.80,.975,.985),vec3(.60,.865,.90),smoothstep(0.,1.,z/DEEP));alb=mix(alb,vec3(.10,.50,.57),.62*smoothstep(.15,.75,1.-n.z));}
+ else alb=vec3(1.035);
+ float w=1.5/u;alb=mix(alb,ink,smoothstep(.235+w,.235-w,r)*smoothstep(.185-w,.185+w,r)*(look==0?.85:1.));
+ o0=vec4(v,z/DEEP);o1=vec4(n.xy*.5+.5,ao,1.);o2=vec4(min(alb/1.04,1.),grain);}`);
+const SHOW=gl&&prog(`uniform sampler2D t0,t1,t2;uniform vec2 ball,lean;uniform float shut,wave,hop;uniform mat3 spin;out vec4 c;
+float light(vec4 l){return mix(.96,clamp(l.r+lean.x*(l.g-l.r)+lean.y*(l.b-l.r),0.,1.3),shut);}
+vec3 lamp(vec2 P,float H){return normalize(vec3(mid+vec2(-.42,-.55)*H-lean*H*.9-P,H*1.15));}
+// the board as seen from above: surface, light and shine
+vec3 board(vec2 f,float dim){vec2 uv=f/px,P=org+vec2(f.x,px.y-f.y)/u;vec4 a=texture(t2,uv);vec3 alb=a.rgb*1.04;float l=light(texture(t0,uv))*dim,H=px.y/u*.5;
+ vec3 t=texture(t1,uv).xyz;vec2 q=(t.xy*2.-1.)*shut;vec3 n=vec3(q,sqrt(max(0.,1.-dot(q,q)))),w=lamp(P,H),h=normalize(w+normalize(vec3((mid-P)*.8,H*2.)));float s=max(dot(n,h),0.),open=mix(1.,t.z,.8*shut);
+ vec3 o=alb*l;float away=length(P-mid-vec2(-.42,-.55)*H*.8+lean*H*.5)/H;
+ if(look==0){o*=vec3(1.06,1.,.93)*(1.10-.20*away*away);o+=vec3(1.,.86,.66)*(.13*pow(s,22.)*(.6+.8*a.a))*open*dim;}
+ else if(look==1){vec2 g=normalize(P-goal+1e-4);float x=dot(h.xy,vec2(-g.y,g.x))+dot(n.xy,vec2(-g.y,g.x))*-.8,y=dot(h.xy,g)-dot(n.xy,g)*.9+(a.a-.5)*.10;
+  float fan=exp(-x*x*26.)*exp(-y*y*1.6),fan2=exp(-pow(dot(h.xy-vec2(.5,.1),vec2(-g.y,g.x)),2.)*40.);o*=vec3(.96,.99,1.03)*(1.-.16*away*away);o=o*(.74+.12*fan2)+vec3(.50,.52,.545)*fan*open*l*(.72+.56*a.a);}
+ else if(look==2){o*=1.07-.09*away*away;o+=vec3(.9,1.,1.)*(.07*pow(s,60.)+.10*pow(s,1400.))*open+.55*pow(s,26.)*(1.-n.z)*2.;}
+ else{o+=.5*pow(s,70.)*(1.-n.z*n.z)*2.;}
+ return o;}
+void main(){vec2 s=vec2(gl_FragCoord.x,px.y-gl_FragCoord.y),P=org+s/u,L=vec2(-.5,-.62)-.42*lean;float H=px.y/u*.5;
  float fl=1.+DEEP/D,k=1.+(DEEP-R)/D;vec2 F=mid+(P-mid)*fl;
- // where it touches, and a soft shade away from the light
- float a=length(F-ball)/R,b=length(F-ball+L*(.2+hop*1.1))/R;float dim=look==1?.45:look==3?.75:1.;v*=1.-dim*.42*exp(-a*a*1.5)*exp(-hop*7.)-dim*.17*exp(-b*b*1.1/(1.+hop*2.));if(look==1)v+=.10*exp(-dot(F-ball+L*.42,F-ball+L*.42)*26.);
- float w=length(P-goal)-wave*5.5;v-=.07*exp(-w*w*9.)*smoothstep(1.,.2,wave)*step(.001,wave);
+ // the ball's shadow: dark where it touches, softer away from the light
+ float sh=look==0?1.05:look==1?1.15:look==2?.42:.95,a=length(F-ball)/R,b=length(F-ball+L*(.2+hop*1.1))/R;
+ float dim=1.-sh*shut*.46*exp(-a*a*1.5)*exp(-hop*7.);dim*=1.-sh*shut*.24*exp(-b*b*1.1/(1.+hop*2.));
+ vec3 col=board(gl_FragCoord.xy,dim);if(look==2)col+=shut*vec3(.16,.19,.18)*exp(-dot(F-ball+L*.42,F-ball+L*.42)*26.);
+ float w=length(P-goal)-wave*5.5;col*=1.-.10*exp(-w*w*9.)*smoothstep(1.,.2,wave)*step(.001,wave);
  vec2 o=(P-(mid+(ball-mid)/k))*k/R/(1.+hop*.55);float r=length(o),e=k/(u*R);
- vec3 col=vec3(v);if(r<1.+e){float q=min(r,1.);vec3 n=vec3(q*o/max(r,1e-4),sqrt(1.-q*q));vec3 f=reflect(vec3(0,0,-1),n);
-  float rim=pow(1.-n.z,2.6),win=smoothstep(.80,.93,dot(f,normalize(vec3(-.52,-.66,.62)-vec3(lean*.5,0.)))),low=max(0.,dot(n,normalize(vec3(.5,.62,.45))));
-  vec3 q3=n*spin,B;float day=max(0.,dot(n,normalize(vec3(L,.95))));
-  if(look==0)B=vec3(.03+.55*rim+.95*win*(1.-rim)+.13*pow(low,3.));
-  else if(look==1){float g=floorAt(gl_FragCoord.xy+vec2(-n.x,n.y)*u*R*1.7*q);B=vec3(g*.97-.10*(1.-low)*q-.62*pow(q,7.)+.16*pow(low,5.)*q+.9*win)*vec3(.985,.995,1.);}
-  else if(look==2){float t=length(q3.xy*vec2(1.,.72)+.10*sin(q3.z*3.+vec2(0.,1.7))+vec2(.35,.1)),w=.5+.5*sin(t*24.+sin(q3.z*5.)*.7);B=mix(vec3(.80,.63,.45),vec3(.68,.49,.32),w*w*.75)*(.50+.62*day)+.10*smoothstep(.55,1.,dot(f,normalize(vec3(L,.8))))-.12*rim;}
-  else{float seam=1.-smoothstep(.0,.035,abs(q3.y));B=vec3(.60+.42*day-.10*seam-.16*rim);}
-  col=mix(vec3(v),clamp(B,0.,1.),smoothstep(1.+e,1.-e,r));}
- col=mix(vec3(.992),col,shut);c=vec4(col+vec3((hash(gl_FragCoord.xy)-.5)/200.),1.);}`);
-// how the ball is turned; it turns as far as it rolls
+ if(r<1.+e){float q=min(r,1.);vec3 n=vec3(q*o/max(r,1e-4),sqrt(1.-q*q)),f=reflect(vec3(0,0,-1),n),m=n*spin,C,l3=normalize(vec3(L,.95));
+  float day=max(0.,dot(n,l3)),rim=pow(1.-n.z,2.6),box=dot(f,normalize(vec3(-.52,-.66,.62)-vec3(lean*.5,0.))),low=max(0.,dot(n,normalize(vec3(.5,.62,.45))));
+  // what the ball mirrors: the board beside it at its edge, a dim room above
+  vec3 near=board(gl_FragCoord.xy+vec2(f.x,-f.y)*u*(.35+.5*q),.86);
+  if(look==0){C=timber(vec3(m.x*.9+1.9,m.y*.8+4.,m.z*.9),vec3(.46,.27,.155),vec3(.25,.13,.07))*(.42+.86*day)+vec3(1.,.85,.66)*(.26*smoothstep(.72,1.,box)+.10*rim)+near*.10*low;}
+  else if(look==1){float sky=.13+.30*smoothstep(-.3,.9,-f.y*.6-f.x*.4)+.10*smoothstep(.5,1.,f.z);C=mix(vec3(sky)*vec3(.95,1.,1.06),near*.92,smoothstep(.42,-.15,f.z));C+=.95*smoothstep(.83,.93,box)+.22*smoothstep(.45,.95,box);C*=1.-.35*pow(q,14.);}
+  else if(look==2){C=board(gl_FragCoord.xy+vec2(-n.x,n.y)*u*R*1.7*q,1.)*vec3(.95,.985,.985)-.12*(1.-low)*q-vec3(.66,.52,.50)*pow(q,7.)+.22*pow(low,5.)*q+.92*smoothstep(.80,.93,box);}
+  else C=vec3(.025)+near*.62*rim+.95*smoothstep(.80,.93,box)*(1.-rim)+.13*pow(low,3.);
+  col=mix(col,clamp(C,0.,1.),smoothstep(1.+e,1.-e,r)*shut);}
+ c=vec4(col+(hash(gl_FragCoord.xy)-.5)/160.,1.);}`);
 let spin=[1,0,0,0,.8,.6,0,-.6,.8];
+// how the ball is turned; it turns as far as it rolls
 function rollBy(dx,dy){const l=Math.hypot(dx,dy);if(l<1e-5||l>1)return;const x=dx/l,y=dy/l,c=Math.cos(l/R),n=Math.sin(l/R);for(let i=0;i<9;i+=3){const a=spin[i],b=spin[i+1],z=spin[i+2],d=a*x+b*y,e=d*c+z*n-d;spin[i]=a+x*e;spin[i+1]=b+y*e;spin[i+2]=z*c-d*n}}
-let map=null,board=null,fb=null,V=null;
+let map=null,sheets=[],fb=null,V=null;
 const tex=(f)=>{const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);for(const[k,v]of[[gl.TEXTURE_MIN_FILTER,f],[gl.TEXTURE_MAG_FILTER,f],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,v);return t};
 // how far each spot is from the middle of the nearest channel
 function carve(){
@@ -250,27 +288,28 @@ function carve(){
   if(map)gl.deleteTexture(map);map=tex(gl.LINEAR);gl.texImage2D(gl.TEXTURE_2D,0,gl.R16F,w,h,0,gl.RED,gl.FLOAT,d);
 }
 const view=()=>{const e=$('stage'),c=getComputedStyle(e),[t,r,b,l]=['Top','Right','Bottom','Left'].map(k=>parseFloat(c['padding'+k])||0),W=e.clientWidth||375,H=e.clientHeight||700;return{W,H,t,l,w:W-l-r,h:H-t-b}};
-const fitsShape=()=>{const[a,b]=shape(S.level);return a===S.A&&b===S.B};
-const common=o=>{gl.useProgram(o.p);gl.viewport(0,0,V.w,V.h);gl.uniform2f(o.u('px'),V.w,V.h);gl.uniform2f(o.u('org'),V.ox,V.oy);gl.uniform2f(o.u('mid'),V.mx,V.my);gl.uniform1f(o.u('u'),V.u);gl.uniform1f(o.u('D'),V.D);gl.uniform2f(o.u('goal'),S.pts[S.goal].x,S.pts[S.goal].y)};
+const common=o=>{gl.useProgram(o.p);gl.viewport(0,0,V.w,V.h);gl.uniform2f(o.u('px'),V.w,V.h);gl.uniform2f(o.u('org'),V.ox,V.oy);gl.uniform2f(o.u('mid'),V.mx,V.my);gl.uniform1f(o.u('u'),V.u);gl.uniform1f(o.u('D'),V.D);gl.uniform2f(o.u('goal'),S.pts[S.goal].x,S.pts[S.goal].y);gl.uniform1i(o.u('look'),B.look)};
 function size(){
-  if(!gl||!map)return;const v=view(),k=Math.min(2.5,devicePixelRatio||1),w=Math.round(v.W*k),h=Math.round(v.H*k),u=Math.min(v.w/(S.W+.12),v.h/(S.H+.12))*k,mx=S.W/2,my=S.H/2;
+  if(!gl||!map)return;const v=view(),k=Math.min(2.5,devicePixelRatio||1),w=Math.round(v.W*k),h=Math.round(v.H*k),u=Math.min(v.w,v.h)/(S.W+.12)*k,mx=S.W/2,my=S.H/2;
   if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}V={w,h,u,D:Math.max(w,h)/u*1.3,ox:mx-(v.l+v.w/2)*k/u,oy:my-(v.t+v.h/2)*k/u};V.mx=V.ox+w/u/2;V.my=V.oy+h/u/2;
-  if(board)gl.deleteTexture(board);board=tex(gl.NEAREST);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);fb??=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,fb);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,board,0);
-  common(LIT);gl.bindTexture(gl.TEXTURE_2D,map);gl.uniform2f(LIT.u('span'),S.W+EDGE*2,S.H+EDGE*2);gl.drawArrays(gl.TRIANGLES,0,3);gl.bindFramebuffer(gl.FRAMEBUFFER,null);draw();
+  sheets.forEach(t=>gl.deleteTexture(t));fb??=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,fb);
+  sheets=[[gl.RGBA8,gl.UNSIGNED_BYTE],[gl.RGB10_A2,gl.UNSIGNED_INT_2_10_10_10_REV],[gl.RGBA8,gl.UNSIGNED_BYTE]].map(([f,t],i)=>{const x=tex(gl.LINEAR);gl.texImage2D(gl.TEXTURE_2D,0,f,w,h,0,gl.RGBA,t,null);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0+i,gl.TEXTURE_2D,x,0);return x});gl.drawBuffers([0,1,2].map(i=>gl.COLOR_ATTACHMENT0+i));
+  common(LIT);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,map);gl.uniform2f(LIT.u('span'),S.W+EDGE*2,S.H+EDGE*2);gl.uniform3fv(LIT.u('shade'),B.shade);gl.uniform3fv(LIT.u('ink'),B.ink);gl.drawArrays(gl.TRIANGLES,0,3);gl.bindFramebuffer(gl.FRAMEBUFFER,null);draw();
 }
 function draw(){
-  if(!gl||!V)return;common(SHOW);gl.bindTexture(gl.TEXTURE_2D,board);gl.uniform2f(SHOW.u('ball'),S.px,S.py);gl.uniform2f(SHOW.u('lean'),S.lx,S.ly);gl.uniform1f(SHOW.u('hop'),S.z);gl.uniform1i(SHOW.u('look'),B.look);gl.uniformMatrix3fv(SHOW.u('spin'),false,spin);gl.uniform1f(SHOW.u('wave'),S.done?S.done/1.1:0);gl.uniform1f(SHOW.u('shut'),ease(S.born/.45)*(1-ease((S.done-1)/.4)));gl.drawArrays(gl.TRIANGLES,0,3);
+  if(!gl||!V)return;common(SHOW);sheets.forEach((t,i)=>{gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,t);gl.uniform1i(SHOW.u('t'+i),i)});gl.activeTexture(gl.TEXTURE0);
+  gl.uniform2f(SHOW.u('ball'),S.px,S.py);gl.uniform2f(SHOW.u('lean'),S.lx,S.ly);gl.uniform1f(SHOW.u('hop'),S.z);gl.uniformMatrix3fv(SHOW.u('spin'),false,spin);gl.uniform1f(SHOW.u('wave'),S.done?S.done/1.1:0);gl.uniform1f(SHOW.u('shut'),ease(S.born/.6)*(1-ease((S.done-1.1)/.5)));gl.drawArrays(gl.TRIANGLES,0,3);
 }
-new ResizeObserver(()=>{if(state==='ready'&&V&&!fitsShape())load();else size()}).observe($('stage'));
+new ResizeObserver(size).observe($('stage'));
 cv.addEventListener('webglcontextlost',e=>e.preventDefault());cv.addEventListener('webglcontextrestored',()=>location.reload());
 let was=0,acc=0;
 function frame(n){
   const dt=Math.min(.05,(n-was)/1000||0);was=n;S.born+=dt;if(n-jolt>70)S.jx=S.jy=0;{const q=1-Math.exp(-dt*9),on=S.mode==='tilt'?1:0;S.lx+=(S.tx*on-S.lx)*q;S.ly+=(S.ty*on-S.ly)*q}
   if(S.playing){acc+=dt;while(acc>=1/240&&S.playing){step(1/240);acc-=1/240}}
-  else if(S.done){S.done+=dt;if(S.done>1.45){S.level++;store.set('level.'+S.kind,S.level);load();S.playing=state==='playing'}}
-  [S.x,S.y]=S.edge?at(S.edge,S.s):[S.pts[S.node].x,S.pts[S.node].y];const q=1-Math.exp(-dt*38);const mx=(S.x-S.px)*q,my=(S.y-S.py)*q;S.px+=mx;S.py+=my;rollBy(mx,my);
+  else if(S.done){S.done+=dt;if(S.done>1.65){S.level++;store.set('level.round',S.level);load();S.playing=state==='playing'}}
+  [S.x,S.y]=S.edge?at(S.edge,S.s):[S.pts[S.node].x,S.pts[S.node].y];const q=1-Math.exp(-dt*38),mx=(S.x-S.px)*q,my=(S.y-S.py)*q;S.px+=mx;S.py+=my;rollBy(mx,my);
   hum();draw();requestAnimationFrame(frame);
 }
-label();load();requestAnimationFrame(frame);
+dress();load();requestAnimationFrame(frame);
 }
 </script></body></html>
