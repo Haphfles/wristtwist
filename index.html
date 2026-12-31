@@ -24,31 +24,31 @@ p{margin:0;text-align:center;text-wrap:balance}
 {
 const $=i=>document.getElementById(i),cv=$('c'),RAD=Math.PI/180,TAU=Math.PI*2,clamp=(v,a,b)=>Math.min(b,Math.max(a,v)),ease=v=>{v=clamp(v,0,1);return v*v*(3-2*v)};
 const store={get:(k,d)=>{try{return JSON.parse(localStorage.getItem('tiltmaze.'+k))??d}catch{return d}},set:(k,v)=>{try{localStorage.setItem('tiltmaze.'+k,JSON.stringify(v))}catch{}}};
-const R=.37,FAST=9,FULL=22*RAD,DEAD=.03;
+const R=.37,FAST=9,PULL=9,MOST=1.6;
 /* ---- the sets. Ball and board are one material, with its own light, weight and voice ----
- weight  acc: pull of a slope, drag: how soon it slows, soft: how quickly it answers, keep: speed kept round a corner, back: bounce, jolt: how far a quick move throws it
+ weight  acc: pull of a slope, drag: how soon it slows, keep: speed kept round a corner, back: bounce, jolt: how far a quick move throws it
  light   shade: strength of [corners, cast shadow, slopes], ink: the mark in the middle, page and text: the colours round it
  voice   modes: the tones it rings with, as [pitch in Hz, seconds, strength]; hard: how short the contact is, in ms (short is bright); click: the first instant
          roll: [loudness, grain], note: overtones of the last chord as [ratio, seconds, strength] */
 const SETS={
-  wood:{look:0,acc:14,drag:1.25,soft:14,fast:8.5,keep:.72,back:.15,jolt:1.15,hop:1.1,buzz:.8,shade:[.34,.17,.22],ink:[.20,.11,.06],page:'#b98f63',text:'#2a1708',
+  wood:{look:0,acc:21,drag:1.25,fast:8.5,keep:.72,back:.15,jolt:1.15,hop:1.1,buzz:.8,shade:[.34,.17,.22],ink:[.20,.11,.06],page:'#b98f63',text:'#2a1708',
     modes:[[236,.06,.75],[412,.075,1],[695,.05,.7],[1010,.036,.5],[1480,.024,.34],[2150,.016,.2],[3100,.010,.1]],hard:.42,click:.10,roll:[1,.9],note:[[1,.42,1],[3.93,.10,.22],[9.3,.035,.06]]},
-  metal:{look:1,acc:11.5,drag:.6,soft:7.5,fast:10,keep:.8,back:.1,jolt:.7,hop:.75,buzz:1.6,shade:[.50,.22,.34],ink:[.07,.08,.09],page:'#7d8389',text:'#0c0f12',
+  metal:{look:1,acc:17.2,drag:.6,fast:10,keep:.8,back:.1,jolt:.7,hop:.75,buzz:1.6,shade:[.50,.22,.34],ink:[.07,.08,.09],page:'#7d8389',text:'#0c0f12',
     modes:[[318,.16,.55],[742,.30,.5],[748,.27,.4],[1385,.26,.42],[1398,.22,.3],[2210,.20,.3],[3370,.15,.22],[3392,.13,.16],[4920,.10,.13],[6850,.06,.08]],hard:.13,click:.14,roll:[.75,.4],note:[[1,1.7,1],[2.76,.7,.28],[5.4,.3,.1],[8.9,.12,.04]]},
-  glass:{look:2,acc:13,drag:.75,soft:12,fast:9,keep:.76,back:.26,jolt:1,hop:1,buzz:.8,shade:[.24,.10,.12],ink:[.05,.24,.28],page:'#9fdbe4',text:'#062c31',
+  glass:{look:2,acc:19.5,drag:.75,fast:9,keep:.76,back:.26,jolt:1,hop:1,buzz:.8,shade:[.24,.10,.12],ink:[.05,.24,.28],page:'#9fdbe4',text:'#062c31',
     modes:[[690,.05,.35],[1540,.13,.8],[2420,.15,.7],[2436,.12,.5],[3710,.11,.45],[5230,.08,.3],[7150,.05,.18],[9300,.03,.1]],hard:.10,click:.10,roll:[.55,.35],note:[[1,1.5,1],[2.32,.6,.2],[4.25,.25,.08]]},
-  porcelain:{look:3,acc:12.5,drag:.8,soft:11,fast:9,keep:.77,back:.2,jolt:.95,hop:.95,buzz:1,shade:[.15,.05,.09],ink:[.05,.05,.05],page:'#fcfcfc',text:'#111',
+  porcelain:{look:3,acc:18.8,drag:.8,fast:9,keep:.77,back:.2,jolt:.95,hop:.95,buzz:1,shade:[.15,.05,.09],ink:[.05,.05,.05],page:'#fcfcfc',text:'#111',
     modes:[[520,.045,.5],[1120,.075,1],[1905,.06,.65],[2870,.042,.42],[2895,.036,.3],[4240,.028,.24],[6100,.016,.13]],hard:.16,click:.12,roll:[.65,.5],note:[[1,.8,1],[2.9,.26,.2],[5.6,.1,.08]]},
   // these have relief you can hear. bump: [how far apart, loudness, what: ridge lies across the ring, stud comes at every step, grain is scattered]
-  rubber:{look:4,acc:12.5,drag:1.7,soft:10,fast:8.5,keep:.8,back:.5,jolt:.9,hop:1.6,buzz:.7,shade:[.42,.20,.30],ink:[.86,.25,.16],page:'#34373b',text:'#f3f3f3',bump:[.30,.15,'stud'],
+  rubber:{look:4,acc:18.8,drag:1.7,fast:8.5,keep:.8,back:.5,jolt:.9,hop:1.6,buzz:.7,shade:[.42,.20,.30],ink:[.86,.25,.16],page:'#34373b',text:'#f3f3f3',bump:[.30,.15,'stud'],
     modes:[[196,.040,1],[335,.030,.8],[570,.019,.42],[930,.011,.18]],hard:.8,click:.03,roll:[.8,.35],note:[[1,.30,1],[2.02,.09,.22]]},
-  clay:{look:5,acc:13,drag:1,soft:12,fast:8.5,keep:.75,back:.17,jolt:1,hop:1,buzz:1.1,shade:[.36,.18,.26],ink:[.36,.15,.09],page:'#c67a56',text:'#2c0f06',bump:[.22,.12,'ridge'],
+  clay:{look:5,acc:19.5,drag:1,fast:8.5,keep:.75,back:.17,jolt:1,hop:1,buzz:1.1,shade:[.36,.18,.26],ink:[.36,.15,.09],page:'#c67a56',text:'#2c0f06',bump:[.22,.12,'ridge'],
     modes:[[430,.045,.6],[885,.055,1],[1490,.040,.6],[2380,.025,.35],[3600,.014,.2]],hard:.22,click:.16,roll:[.35,.8],note:[[1,.5,1],[2.7,.15,.25],[5.1,.05,.1]]},
-  marble:{look:6,acc:11.8,drag:.65,soft:8.5,fast:9.5,keep:.79,back:.13,jolt:.75,hop:.8,buzz:1.4,shade:[.46,.20,.30],ink:[.90,.92,.88],page:'#18231f',text:'#f1f4f0',
+  marble:{look:6,acc:17.7,drag:.65,fast:9.5,keep:.79,back:.13,jolt:.75,hop:.8,buzz:1.4,shade:[.46,.20,.30],ink:[.90,.92,.88],page:'#18231f',text:'#f1f4f0',
     modes:[[384,.050,.7],[812,.070,1],[1650,.060,.75],[2740,.045,.5],[4300,.030,.3],[6400,.016,.14]],hard:.14,click:.16,roll:[.95,.7],note:[[1,.9,1],[2.6,.3,.24],[4.9,.12,.1]]},
-  felt:{look:7,acc:13.5,drag:2.1,soft:13,fast:7.5,keep:.66,back:.05,jolt:1.1,hop:.8,buzz:.4,shade:[.40,.20,.24],ink:[.93,.90,.84],page:'#33496f',text:'#f4f1ea',bump:[.13,.035,'grain'],
+  felt:{look:7,acc:20.2,drag:2.1,fast:7.5,keep:.66,back:.05,jolt:1.1,hop:.8,buzz:.4,shade:[.40,.20,.24],ink:[.93,.90,.84],page:'#33496f',text:'#f4f1ea',bump:[.13,.035,'grain'],
     modes:[[238,.028,1],[392,.019,.5],[690,.010,.15]],hard:1.1,click:.05,roll:[.45,.15],note:[[1,.38,1],[2,.12,.12]]},
-  sand:{look:8,acc:14.5,drag:2.6,soft:13,fast:7.5,keep:.62,back:.04,jolt:1.1,hop:.7,buzz:.6,shade:[.36,.18,.26],ink:[.40,.29,.17],page:'#dcc49b',text:'#33240f',bump:[.055,.17,'grain'],crunch:1,
+  sand:{look:8,acc:21.8,drag:2.6,fast:7.5,keep:.62,back:.04,jolt:1.1,hop:.7,buzz:.6,shade:[.36,.18,.26],ink:[.40,.29,.17],page:'#dcc49b',text:'#33240f',bump:[.055,.17,'grain'],crunch:1,
     modes:[[262,.022,.7],[505,.016,.5]],hard:.5,click:.3,roll:[.12,1],note:[[1,.45,1],[3.9,.1,.16]]}};
 const NAMES=Object.keys(SETS);
 let kind=store.get('set','wood');if(!SETS[kind])kind='wood';let B=SETS[kind];
@@ -87,16 +87,16 @@ const out=(e,n)=>{const f=e.a===n,[x,y]=along(e,f?0:e.len);return f?[x,y]:[-x,-y
 function load(){build(S.level);S.edge=null;S.node=S.from;S.v=S.ax=S.ay=S.done=S.born=S.z=S.vz=S.jx=S.jy=0;S.x=S.px=S.pts[S.from].x;S.y=S.py=S.pts[S.from].y;carve();size()}
 
 /* ---- tilt ---- */
-let rest=null,heard=0;
+// level is true level: lying flat the ball rests, and any slope pulls it the way real gravity would, whichever way the phone is held
+let heard=0;
 function feel(e){
   if(e.beta==null||e.gamma==null)return;heard=performance.now();
   const b=e.beta*RAD,c=e.gamma*RAD,dx=Math.cos(b)*Math.sin(c),dy=Math.sin(b),dz=Math.cos(b)*Math.cos(c),deg=screen.orientation?.angle??window.orientation??0,a=deg*RAD;
-  const sx=dx*Math.cos(a)+dy*Math.sin(a),sy=dy*Math.cos(a)-dx*Math.sin(a),roll=Math.asin(clamp(sx,-1,1)),pitch=Math.atan2(sy,dz);
+  const sx=dx*Math.cos(a)+dy*Math.sin(a),sy=dy*Math.cos(a)-dx*Math.sin(a),len=Math.hypot(sx,sy);
   hold={a,up:[-dx,dy,dz]};
-  if(!rest||rest.deg!==deg)rest={roll,pitch,deg}; // how it is held now counts as flat
   if(S.mode!=='tilt')return;
-  const f=v=>{v=Math.atan2(Math.sin(v),Math.cos(v))/FULL;return Math.sign(v)*clamp((Math.abs(v)-DEAD)/(1-DEAD),0,1)};
-  S.tx=f(roll-rest.roll);S.ty=f(pitch-rest.pitch);
+  // sx, sy: the share of gravity that runs along the glass. Strong from the first degree, levelling off when steep, always in the true direction
+  const f=len>1e-4?MOST*Math.tanh(len*PULL/MOST)/len:PULL;S.tx=sx*f;S.ty=sy*f;S.gx=clamp(sx/.37,-1,1);S.gy=clamp(sy/.37,-1,1);
 }
 addEventListener('deviceorientation',feel);
 // quick moves of the phone: the ball lags behind them, and a knock from behind makes it hop
@@ -106,7 +106,7 @@ addEventListener('devicemotion',e=>{
   // iPhones and Android phones count these the opposite way round; gravity tells which this is
   const u=hold.up,w=g.x*u[0]+g.y*u[1]+g.z*u[2];if(Math.abs(w)>4)sign=Math.sign(w);if(!sign||!S.playing)return;
   const soft=v=>Math.sign(v)*Math.max(0,Math.abs(v)-.8),X=-soft(a.x*sign),Y=soft(a.y*sign),c=Math.cos(hold.a),n=Math.sin(hold.a),t=performance.now();
-  S.jx=clamp((X*c+Y*n)*.17,-2.5,2.5);S.jy=clamp((Y*c-X*n)*.17,-2.5,2.5);jolt=t;
+  S.jx=clamp((X*c+Y*n)*.28,-2.5,2.5);S.jy=clamp((Y*c-X*n)*.28,-2.5,2.5);jolt=t;
   const z=Math.abs(a.z);if(z>4&&z>1.5*Math.hypot(a.x,a.y)&&t-hopped>350)hop(z);
 });
 function hop(z){if(S.z>0)return;hopped=performance.now();S.vz=clamp(z*.3,1.3,2.6)*B.hop}
@@ -201,11 +201,12 @@ function hum(){
 /* ---- rolling: the ball keeps to the middle of its channel, so it never catches on a corner ---- */
 function enter(e,n,v){S.edge=e;S.s=e.a===n?0:e.len;S.v=e.a===n?v:-v}
 function step(dt){
-  const m=1-Math.exp(-B.soft*dt),k=B.acc;S.ax+=(S.tx-S.ax)*m;S.ay+=(S.ty-S.ay)*m;
+  const m=1-Math.exp(-45*dt),k=B.acc,grip=.065+.015*B.drag; // grip: about half a degree, so it lies still on a flat table
+  S.ax+=(S.tx-S.ax)*m;S.ay+=(S.ty-S.ay)*m;
   if(S.vz||S.z>0){S.vz-=15*dt;S.z+=S.vz*dt;if(S.z<=0){const v=-S.vz;S.z=0;S.vz=v>.9?v*(.2+B.back*.8):0;hit(v*1.6,'floor')}}
   const gx=S.ax+S.jx*B.jolt,gy=S.ay+S.jy*B.jolt,pull=(e,n)=>{const[x,y]=out(e,n);return x*gx+y*gy};
-  if(!S.edge){let best=null,p=.03;for(const e of S.ways[S.node]){const q=pull(e,S.node);if(q>p){p=q;best=e}}if(!best){S.v=0;return}enter(best,S.node,0)}
-  const e=S.edge,[tx,ty]=along(e,S.s);S.v=clamp((S.v+(tx*gx+ty*gy)*k*dt)*Math.exp(-B.drag*dt),-B.fast,B.fast);S.s+=S.v*dt;feelFloor(e,S.v*dt);
+  if(!S.edge){let best=null,p=grip;for(const e of S.ways[S.node]){const q=pull(e,S.node);if(q>p){p=q;best=e}}if(!best){S.v=0;return}enter(best,S.node,0)}
+  const e=S.edge,[tx,ty]=along(e,S.s);const go=tx*gx+ty*gy,rub=grip*.5*k*dt;if(Math.abs(S.v)<=rub&&Math.abs(go)<=grip)S.v=0;else{const w=S.v||go;S.v=clamp((S.v+go*k*dt-Math.sign(w)*rub)*Math.exp(-B.drag*dt),-B.fast,B.fast)}S.s+=S.v*dt;feelFloor(e,S.v*dt);
   if(S.s>0&&S.s<e.len)return;
   // at a point: straight on, unless the tilt leans more towards a side channel; into a wall, a soft stop
   const n=S.s<=0?e.a:e.b,v=Math.abs(S.v),[bx,by]=out(e,n),over=S.s<=0?-S.s:S.s-e.len;S.node=n;
@@ -233,7 +234,7 @@ async function play(){
     if(drag)S.mode='touch';
     else{busy=true;let bad;try{const m=askMotion();if(!asking)await fill();bad=await m;if(asking&&!bad)await fill()}catch{bad='Motion is off. Tap to play by dragging.'}busy=false;if(bad){drag=!bad.startsWith('Tap');return say(bad)}S.mode='tilt'}
   }else await fill();
-  rest=null;S.tx=S.ty=0;S.playing=true;state='playing';$('ui').className='off';
+  S.playing=true;state='playing';$('ui').className='off';
 }
 $('stage').addEventListener('click',()=>{if(!tapped)return;tapped=false;S.playing?pause():play()});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&S.playing)pause()});
@@ -372,10 +373,10 @@ new ResizeObserver(size).observe($('stage'));
 cv.addEventListener('webglcontextlost',e=>e.preventDefault());cv.addEventListener('webglcontextrestored',()=>location.reload());
 let was=0,acc=0;
 function frame(n){
-  const dt=Math.min(.05,(n-was)/1000||0);was=n;S.born+=dt;if(n-jolt>70)S.jx=S.jy=0;{const q=1-Math.exp(-dt*9),on=S.mode==='tilt'?1:0;S.lx+=(S.tx*on-S.lx)*q;S.ly+=(S.ty*on-S.ly)*q}
+  const dt=Math.min(.05,(n-was)/1000||0);was=n;S.born+=dt;if(n-jolt>70)S.jx=S.jy=0;{const q=1-Math.exp(-dt*9),on=S.mode==='tilt'?1:0;S.lx+=((S.gx||0)*on-S.lx)*q;S.ly+=((S.gy||0)*on-S.ly)*q}
   if(S.playing){acc+=dt;while(acc>=1/240&&S.playing){step(1/240);acc-=1/240}}
   else if(S.done){S.done+=dt;if(S.done>1.65){S.level++;store.set('level.round',S.level);load();S.playing=state==='playing'}}
-  [S.x,S.y]=S.edge?at(S.edge,S.s):[S.pts[S.node].x,S.pts[S.node].y];const q=1-Math.exp(-dt*38),mx=(S.x-S.px)*q,my=(S.y-S.py)*q;S.px+=mx;S.py+=my;rollBy(mx,my);
+  [S.x,S.y]=S.edge?at(S.edge,S.s):[S.pts[S.node].x,S.pts[S.node].y];const q=1-Math.exp(-dt*60),mx=(S.x-S.px)*q,my=(S.y-S.py)*q;S.px+=mx;S.py+=my;rollBy(mx,my);
   if(sw&&sw.to!=null){sw.x+=(sw.to-sw.x)*(1-Math.exp(-dt*13));if(Math.abs(sw.to-sw.x)<1.5)settle()}
   else if(!sw&&S.born>.7)for(const d of[1,-1]){const o=pages[beside(d)];if(!o||o.strip<STRIPS){page(beside(d),false);break}}
   {const k=sw&&Math.abs(sw.x)>$('stage').clientWidth/2?beside(sw.x<0?1:-1):kind;if(k!==worn)dress(k)}
