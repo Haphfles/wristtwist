@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <title>Tilt maze</title>
-<meta name="claude:search" content="A calm, minimalist full-screen ball-in-a-maze puzzle game for phones, like a labyrinth toy built into the phone. The player tilts the phone to roll a glossy black ball through soft white channels to the ring, in round mazes of rings or straight mazes of lanes. Mazes grow with each level. Touch drag and arrow keys also work.">
+<meta name="claude:search" content="A calm, minimalist full-screen ball-in-a-maze puzzle game for phones, like a labyrinth toy built into the phone. The player tilts the phone to roll a ball (steel, glass, wood or air, each with its own weight and sound) through soft white channels to the ring, in round mazes of rings or straight mazes of lanes. Mazes grow with each level. Touch drag and arrow keys also work.">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="theme-color" content="#fdfdfd">
 <style>
@@ -12,7 +12,8 @@ main{position:absolute;inset:0;touch-action:none;padding:env(safe-area-inset-top
 canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 [hidden]{display:none!important}
 #card{position:absolute;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);width:min(320px,100% - 32px);padding:20px 16px 10px;border-radius:34px;background:#fff;text-align:center;box-shadow:0 1px 4px #00000012,0 20px 60px #00000026}
-#lvl{display:block;font-size:60px;line-height:1;font-weight:300;letter-spacing:-.03em}
+#balls button{padding:0 4px}
+#lvl{display:block;font-size:52px;line-height:1;font-weight:300;letter-spacing:-.03em}
 p{margin:6px 0 14px;text-wrap:balance}
 .row{display:flex;gap:4px}
 button{flex:1;font:inherit;min-height:48px;border:0;border-radius:24px;padding:0 10px;color:#000;background:none;cursor:pointer;touch-action:manipulation}
@@ -24,6 +25,7 @@ button:focus-visible{outline:2px solid #000;outline-offset:2px}
 <main id="stage"><canvas id="c" aria-label="Maze with a ball"></canvas></main>
 <div id="card"><span id="lvl" aria-label="Level">1</span><p id="msg" role="status">Tilt to roll the ball to the ring. Tap the screen to pause.</p>
 <div class="row"><button id="round">Round</button><button id="straight">Straight</button></div>
+<div class="row" id="balls"><button id="steel">Steel</button><button id="glass">Glass</button><button id="wood">Wood</button><button id="air">Air</button></div>
 <div class="row"><button id="go">Tilt</button><button id="alt">Touch</button></div>
 <div class="row"><button id="speed">Normal</button><button id="snd">Sound on</button></div></div>
 <script>
@@ -31,8 +33,16 @@ button:focus-visible{outline:2px solid #000;outline-offset:2px}
 const $=i=>document.getElementById(i),cv=$('c'),RAD=Math.PI/180,TAU=Math.PI*2,clamp=(v,a,b)=>Math.min(b,Math.max(a,v)),ease=v=>{v=clamp(v,0,1);return v*v*(3-2*v)};
 const store={get:(k,d)=>{try{return JSON.parse(localStorage.getItem('tiltmaze.'+k))??d}catch{return d}},set:(k,v)=>{try{localStorage.setItem('tiltmaze.'+k,JSON.stringify(v))}catch{}}};
 // tuning, in lanes and seconds. The ball is as wide as the flat floor of its channel
-const R=.37,ACCEL=13,DRAG=.95,FAST=9,SOFT=13,FULL=22*RAD,DEAD=.03,SPEEDS={gentle:.6,normal:1,quick:1.6};
-const S=window.maze={kind:store.get('kind','round'),level:1,mode:null,playing:false,tx:0,ty:0,ax:0,ay:0,x:0,y:0,v:0,edge:null,node:0,s:0,done:0,born:0};
+const R=.37,FAST=9,FULL=22*RAD,DEAD=.03,SPEEDS={gentle:.6,normal:1,quick:1.6};
+// the balls, heavy to light. acc: pull of a slope, drag: how soon it slows, soft: how quickly it answers, keep: speed kept round a corner, back: bounce, jolt: how far a quick move throws it
+// knock: [low thump, its strength, pitch, [tone, seconds, strength]...]   roll: strength of body, grain and wall, and how high they sound
+const BALLS={
+  steel:{look:0,acc:11.5,drag:.6,soft:7.5,fast:10,keep:.8,back:.1,jolt:.7,hop:.75,buzz:1.5,knock:[135,1.5,640,[[1,.42,.05],[2.76,.3,.034],[5.4,.17,.02],[8.93,.09,.012]]],roll:[1.45,.8,1.3,.72]},
+  glass:{look:1,acc:13,drag:.75,soft:12,fast:9,keep:.76,back:.26,jolt:1,hop:1,buzz:.8,knock:[210,.45,1480,[[1,.24,.06],[2.32,.17,.035],[4.25,.1,.022],[6.6,.06,.012]]],roll:[.5,1.25,1.5,1.75]},
+  wood:{look:2,acc:13,drag:1.35,soft:13,fast:8.5,keep:.7,back:.14,jolt:1,hop:1,buzz:1,knock:[170,1,265,[[1,.15,.1],[2.42,.08,.055],[4.15,.045,.04],[6.9,.022,.025]]],roll:[1,1.1,.8,1]},
+  air:{look:3,acc:19,drag:3,soft:24,fast:8,keep:.82,back:.42,jolt:1.7,hop:1.45,buzz:.4,knock:[260,.18,560,[[1,.05,.12],[1.93,.034,.06],[3.4,.02,.03]]],roll:[.22,.45,.3,1.5]}};
+let ball=store.get('ball','steel');if(!BALLS[ball])ball='steel';let B=BALLS[ball];
+const S=window.maze={kind:store.get('kind','round'),level:1,mode:null,playing:false,tx:0,ty:0,ax:0,ay:0,x:0,y:0,v:0,edge:null,node:0,s:0,done:0,born:0,jx:0,jy:0,z:0,vz:0,lx:0,ly:0};
 if(S.kind!=='straight')S.kind='round';S.level=store.get('level.'+S.kind,1);
 let speed=store.get('speed','normal'),sound=store.get('sound',true);if(!SPEEDS[speed])speed='normal';
 
@@ -72,7 +82,7 @@ const at=(e,s)=>{if(!e.r)return[S.pts[e.a].x+e.ux*s,S.pts[e.a].y+e.uy*s];const t
 const along=(e,s)=>{if(!e.r)return[e.ux,e.uy];const t=e.a0+s/e.r;return[-Math.sin(t),Math.cos(t)]};
 // the way out of a point into a channel
 const out=(e,n)=>{const f=e.a===n,[x,y]=along(e,f?0:e.len);return f?[x,y]:[-x,-y]};
-function load(){build(S.level);S.edge=null;S.node=S.from;S.v=0;S.ax=S.ay=0;S.done=0;S.born=0;S.x=S.px=S.pts[S.from].x;S.y=S.py=S.pts[S.from].y;$('lvl').textContent=S.level;for(const k of['round','straight'])$(k).setAttribute('aria-pressed',S.kind===k);carve();size()}
+function load(){build(S.level);S.edge=null;S.node=S.from;S.v=0;S.ax=S.ay=0;S.done=0;S.born=0;S.z=S.vz=S.jx=S.jy=0;S.x=S.px=S.pts[S.from].x;S.y=S.py=S.pts[S.from].y;$('lvl').textContent=S.level;for(const k of['round','straight'])$(k).setAttribute('aria-pressed',S.kind===k);carve();size()}
 
 /* ---- tilt ---- */
 let rest=null,heard=0;
@@ -80,12 +90,24 @@ function feel(e){
   if(e.beta==null||e.gamma==null)return;heard=performance.now();
   const b=e.beta*RAD,c=e.gamma*RAD,dx=Math.cos(b)*Math.sin(c),dy=Math.sin(b),dz=Math.cos(b)*Math.cos(c),deg=screen.orientation?.angle??window.orientation??0,a=deg*RAD;
   const sx=dx*Math.cos(a)+dy*Math.sin(a),sy=dy*Math.cos(a)-dx*Math.sin(a),roll=Math.asin(clamp(sx,-1,1)),pitch=Math.atan2(sy,dz);
+  hold={a,up:[-dx,dy,dz]};
   if(!rest||rest.deg!==deg)rest={roll,pitch,deg}; // how it is held now counts as flat
   if(S.mode!=='tilt')return;
   const f=v=>{v=Math.atan2(Math.sin(v),Math.cos(v))/FULL;return Math.sign(v)*clamp((Math.abs(v)-DEAD)/(1-DEAD),0,1)};
   S.tx=f(roll-rest.roll);S.ty=f(pitch-rest.pitch);
 }
 addEventListener('deviceorientation',feel);
+// quick moves of the phone: the ball lags behind them, and a knock from behind makes it hop
+let hold=null,sign=0,jolt=0,hopped=0;
+addEventListener('devicemotion',e=>{
+  const a=e.acceleration,g=e.accelerationIncludingGravity;if(a?.x==null||g?.x==null||!hold||S.mode!=='tilt')return;
+  // iPhones and Android phones count these the opposite way round; gravity tells which this is
+  const u=hold.up,w=g.x*u[0]+g.y*u[1]+g.z*u[2];if(Math.abs(w)>4)sign=Math.sign(w);if(!sign||!S.playing)return;
+  const soft=v=>Math.sign(v)*Math.max(0,Math.abs(v)-.8),X=-soft(a.x*sign),Y=soft(a.y*sign),c=Math.cos(hold.a),n=Math.sin(hold.a),t=performance.now();
+  S.jx=clamp((X*c+Y*n)*.17,-2.5,2.5);S.jy=clamp((Y*c-X*n)*.17,-2.5,2.5);jolt=t;
+  const z=Math.abs(a.z);if(z>4&&z>1.5*Math.hypot(a.x,a.y)&&t-hopped>350)hop(z);
+});
+function hop(z){if(S.z>0)return;hopped=performance.now();S.vz=clamp(z*.3,1.3,2.6)*B.hop}
 // inside claude.ai the page must also be allowed motion by its frame; elsewhere this step is skipped
 let perms=null,permState=null,asking=null;
 if(window.claude?.use)asking=claude.use('permissions').then(async p=>{perms=p;if(p)permState=await p.state('motion')}).catch(()=>{});
@@ -108,28 +130,51 @@ for(const n of['pointerup','pointercancel'])$('stage').addEventListener(n,e=>{if
 const key=(e,v)=>{if(!e.key.startsWith('Arrow')||S.mode!=='touch')return;e.preventDefault();keys[e.key]=v;S.tx=((keys.ArrowRight|0)-(keys.ArrowLeft|0))*.7;S.ty=((keys.ArrowDown|0)-(keys.ArrowUp|0))*.7};
 addEventListener('keydown',e=>key(e,1));addEventListener('keyup',e=>key(e,0));addEventListener('keydown',e=>{if(e.key==='Escape'&&S.playing)pause()});
 
-/* ---- sound: soft wood, a quiet roll, and a chord at the end ---- */
-let ac=null,roll=null,lastTap=0;
-function tone(f,d,v,at=0,to=f){if(!sound||!ac)return;const o=ac.createOscillator(),a=ac.createGain(),t=ac.currentTime+at;o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(to,t+d*.6);a.gain.setValueAtTime(.0001,t);a.gain.exponentialRampToValueAtTime(v,t+.006);a.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(a).connect(ac.destination);o.start(t);o.stop(t+d+.02)}
-function tap(v){const n=performance.now();if(v<.7||n-lastTap<50)return;lastTap=n;const k=Math.min(1,v/7);tone(170+k*60,.16,.05+.16*k,0,110);tone(520+k*160,.05,.02+.035*k);if(sound)navigator.vibrate?.(Math.round(4+k*8))}
-function wake(){try{if(!ac){ac=new(window.AudioContext||webkitAudioContext)();const b=ac.createBuffer(1,ac.sampleRate*2,ac.sampleRate),d=b.getChannelData(0);let l=0;for(let i=0;i<d.length;i++)d[i]=(l=l*.96+(Math.random()*2-1)*.04)*6;const s=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain();s.buffer=b;s.loop=true;f.type='lowpass';f.frequency.value=300;g.gain.value=0;s.connect(f).connect(g).connect(ac.destination);s.start();roll={f,g}}ac.resume()}catch{}navigator.wakeLock?.request('screen').catch(()=>{})}
-function hum(){if(!roll)return;const k=S.playing&&sound?Math.min(1,Math.abs(S.v)/FAST):0,t=ac.currentTime;roll.g.gain.setTargetAtTime(k*.11,t,.05);roll.f.frequency.setTargetAtTime(180+k*620,t,.05)}
+/* ---- sound: all of it comes from where the ball is, and is made from how it moves ---- */
+let ac=null,bus=null,roll=null,lastTap=0;
+const now=(p,v,t=.03)=>p.setTargetAtTime(v,ac.currentTime,t);
+function tone(f,d,v,at=0,to=f){if(!sound||!ac)return;const o=ac.createOscillator(),a=ac.createGain(),t=ac.currentTime+at;o.frequency.setValueAtTime(f,t);if(to!==f)o.frequency.exponentialRampToValueAtTime(to,t+d*.6);a.gain.setValueAtTime(.0001,t);a.gain.exponentialRampToValueAtTime(v,t+.004);a.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(a).connect(bus);o.start(t);o.stop(t+d+.02)}
+// a knock: a thump for its weight and a few tones for what it is made of, never twice the same; harder is brighter
+function tap(v){
+  const n=performance.now();if(v<.6||n-lastTap<45)return;lastTap=n;const k=Math.min(1,v/7),[low,weight,f,tones]=B.knock,o=1+(Math.random()-.5)*.07+k*.05;
+  tone(low*o*1.35,.1+.05*weight,(.05+.15*k)*weight,0,low*o);
+  tones.forEach(([m,d,g],i)=>tone(f*o*m*(1+(Math.random()-.5)*.02),d*(.85+Math.random()*.3),g*(.12+.88*Math.pow(k,1+i*.35))*(.8+Math.random()*.4)));
+  if(sound)navigator.vibrate?.(Math.round((4+k*9)*B.buzz));
+}
+function wake(){
+  try{if(!ac){
+    ac=new(window.AudioContext||webkitAudioContext)();bus=ac.createStereoPanner?ac.createStereoPanner():ac.createGain();{const up=ac.createGain(),safe=ac.createDynamicsCompressor();up.gain.value=2.4;safe.threshold.value=-10;safe.ratio.value=8;safe.attack.value=.002;bus.connect(up).connect(safe).connect(ac.destination)}
+    const b=ac.createBuffer(1,ac.sampleRate*3,ac.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+    // the body of the roll, the grain of the floor, and the wall it leans on in a curve; all swell gently as the ball turns over
+    const src=ac.createBufferSource(),turn=ac.createGain(),lfo=ac.createOscillator(),deep=ac.createGain(),all=ac.createGain(),lane=(type,f,q)=>{const F=ac.createBiquadFilter(),G=ac.createGain();F.type=type;F.frequency.value=f;F.Q.value=q;G.gain.value=0;src.connect(F).connect(G).connect(turn);return{f:F.frequency,g:G.gain}};
+    src.buffer=b;src.loop=true;deep.gain.value=.22;lfo.connect(deep).connect(turn.gain);turn.connect(all).connect(bus);
+    roll={body:lane('lowpass',160,.7),grain:lane('bandpass',700,.9),wall:lane('bandpass',1500,2.2),rate:src.playbackRate,turn:lfo.frequency};src.start();lfo.start();
+  }ac.resume()}catch{}
+  navigator.wakeLock?.request('screen').catch(()=>{});
+}
+function hum(){
+  if(!roll)return;const v=S.playing&&sound&&!S.z&&S.edge?Math.abs(S.v)/FAST:0,c=S.edge?.r?v*v/Math.sqrt(S.edge.r):0,t=v<.01?.012:.04,[g1,g2,g3,up]=B.roll;
+  now(roll.body.g,.34*g1*Math.pow(v,.8),t);now(roll.body.f,(240+v*460)*up);now(roll.grain.g,.075*g2*v,t);now(roll.grain.f,(420+v*1100)*up);now(roll.wall.g,.09*g3*c,t);now(roll.wall.f,(1100+v*900)*up);now(roll.rate,.6+v*.7);now(roll.turn,.4+v*FAST/(TAU*R));
+  if(bus.pan)now(bus.pan,clamp((S.px/S.W-.5)*1.5,-.8,.8));
+}
 
 /* ---- rolling: the ball keeps to the middle of its channel, so it never catches on a corner ---- */
 function enter(e,n,v){S.edge=e;S.s=e.a===n?0:e.len;S.v=e.a===n?v:-v}
 function step(dt){
-  const m=1-Math.exp(-SOFT*dt),k=ACCEL*SPEEDS[speed];S.ax+=(S.tx-S.ax)*m;S.ay+=(S.ty-S.ay)*m;
-  const pull=(e,n)=>{const[x,y]=out(e,n);return x*S.ax+y*S.ay};
+  const m=1-Math.exp(-B.soft*dt),k=B.acc*SPEEDS[speed];S.ax+=(S.tx-S.ax)*m;S.ay+=(S.ty-S.ay)*m;
+  if(S.vz||S.z>0){S.vz-=15*dt;S.z+=S.vz*dt;if(S.z<=0){const v=-S.vz;S.z=0;S.vz=v>.9?v*(.2+B.back*.8):0;tap(v*1.5)}}
+  const gx=S.ax+S.jx*B.jolt,gy=S.ay+S.jy*B.jolt,pull=(e,n)=>{const[x,y]=out(e,n);return x*gx+y*gy};
   if(!S.edge){let best=null,p=.03;for(const e of S.ways[S.node]){const q=pull(e,S.node);if(q>p){p=q;best=e}}if(!best){S.v=0;return}enter(best,S.node,0)}
-  const e=S.edge,[tx,ty]=along(e,S.s);S.v=clamp((S.v+(tx*S.ax+ty*S.ay)*k*dt)*Math.exp(-DRAG*dt),-FAST,FAST);S.s+=S.v*dt;
+  const e=S.edge,[tx,ty]=along(e,S.s);S.v=clamp((S.v+(tx*gx+ty*gy)*k*dt)*Math.exp(-B.drag*dt),-B.fast,B.fast);S.s+=S.v*dt;
   if(S.s>0&&S.s<e.len)return;
   // at a point: straight on, unless the tilt leans more towards a side channel; into a wall, a soft stop
   const n=S.s<=0?e.a:e.b,v=Math.abs(S.v),[bx,by]=out(e,n),over=S.s<=0?-S.s:S.s-e.len;S.node=n;
   if(n===S.goal){S.edge=null;S.v=0;return win(v)}
-  let on=null,side=null,sp=.04;for(const o of S.ways[n]){if(o===e)continue;const[x,y]=out(o,n);if(-(x*bx+y*by)>.5)on=o;else{const q=pull(o,n);if(q>sp){sp=q;side=o}}}
-  if(on&&!(side&&sp>Math.max(.1,pull(on,n)))){enter(on,n,v)}
-  else if(side){tap(v*.45);enter(side,n,v*.72)}
-  else{tap(v);if(v>1.5){S.v*=-.18;S.s=clamp(S.s,0,e.len)}else{S.edge=null;S.v=0}return}
+  // a heavy ball is slow to gather speed, but it goes by where the phone leans at this moment
+  const wish=(e,n)=>{const[x,y]=out(e,n);return x*(S.tx+S.jx*B.jolt)+y*(S.ty+S.jy*B.jolt)};let on=null,side=null,sp=.04;for(const o of S.ways[n]){if(o===e)continue;const[x,y]=out(o,n);if(-(x*bx+y*by)>.5)on=o;else{const q=wish(o,n);if(q>sp){sp=q;side=o}}}
+  if(on&&!(side&&sp>Math.max(.1,wish(on,n)))){enter(on,n,v)}
+  else if(side){tap(v*.45);enter(side,n,v*B.keep)}
+  else{tap(v);if(v>1.5){S.v*=-B.back;S.s=clamp(S.s,0,e.len)}else{S.edge=null;S.v=0}return}
   S.s=S.edge.a===n?Math.min(over,S.edge.len*.5):S.edge.len-Math.min(over,S.edge.len*.5);
 }
 let state='ready';
@@ -147,7 +192,8 @@ $('go').onclick=async()=>{
 };
 $('alt').onclick=async()=>{wake();await fill();if(state==='ready')S.mode='touch';if(state!=='ready'||!fitsShape())load();start()};
 for(const k of['round','straight'])$(k).onclick=()=>{if(S.kind===k)return;S.kind=k;store.set('kind',k);S.level=store.get('level.'+k,1);load()};
-const label=()=>{$('speed').textContent=speed[0].toUpperCase()+speed.slice(1);$('snd').textContent='Sound '+(sound?'on':'off')};
+for(const k of Object.keys(BALLS))$(k).onclick=()=>{ball=k;B=BALLS[k];store.set('ball',k);wake();lastTap=0;tap(4.5);label()};
+const label=()=>{for(const k of Object.keys(BALLS))$(k).setAttribute('aria-pressed',k===ball);$('speed').textContent=speed[0].toUpperCase()+speed.slice(1);$('snd').textContent='Sound '+(sound?'on':'off')};
 $('speed').onclick=()=>{const k=Object.keys(SPEEDS);speed=k[(k.indexOf(speed)+1)%k.length];store.set('speed',speed);label()};
 $('snd').onclick=()=>{sound=!sound;store.set('sound',sound);label()};
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&S.playing)pause()});
@@ -164,22 +210,32 @@ void main(){vec2 s=vec2(gl_FragCoord.x,px.y-gl_FragCoord.y),P=org+s/u,go=(P-mid)
  for(int i=0;i<5;i++){float m=(a+t)*.5;if(DEEP-m<=hgt(P+go*m))t=m;else a=m;}
  vec2 p=P+go*t;float z=hgt(p),e=.03;vec3 n=normalize(vec3(hgt(p-vec2(e,0))-hgt(p+vec2(e,0)),hgt(p-vec2(0,e))-hgt(p+vec2(0,e)),2.*e));
  float ao=0.;for(int i=0;i<16;i++){float w=(float(i)+.5)*.3927,m=0.;vec2 q=vec2(cos(w),sin(w));for(int j=1;j<6;j++){float l=.02+.035*float(j*j);m=max(m,(hgt(p+q*l)-z)/l);}ao+=1./(1.+m*m);}ao/=16.;
- float sun=0.;for(int i=0;i<5;i++){float w=-2.25+.2*(float(i)-2.),m=0.;vec2 q=vec2(cos(w),sin(w));for(int j=1;j<15;j++){float l=.06*float(j);m=max(m,(hgt(p+q*l)-z)/l);}sun+=1.-smoothstep(.35,1.7,m);}sun/=5.;
- float face=dot(n,normalize(vec3(-.5,-.62,1.25)))/.843-1.;
- float v=.994-.135*(1.-ao)-.045*(1.-sun)+.08*min(face,0.)+.02*max(face,0.);
- float g=length(p-goal),w=1.5/u;v=mix(v,.05,smoothstep(.235+w,.235-w,g)*smoothstep(.185-w,.185+w,g));
- c=vec4(vec3(v),1.);}`);
-const SHOW=gl&&prog(`uniform sampler2D board;uniform vec2 ball;uniform float shut,wave,sink;uniform vec2 goal;${HASH}
-void main(){vec2 s=vec2(gl_FragCoord.x,px.y-gl_FragCoord.y),P=org+s/u;float v=texture(board,gl_FragCoord.xy/px).r;
+ // lit three times: as it lies, and with the lamp moved for a lean to the right and a lean towards you
+ vec3 v;for(int c3=0;c3<3;c3++){vec2 L=vec2(-.5,-.62)-(c3==1?vec2(.42,0.):c3==2?vec2(0.,.42):vec2(0.));float az=atan(L.y,L.x),k=1.25/length(L)/1.57,sun=0.;
+  for(int i=0;i<5;i++){float w=az+.2*(float(i)-2.),m=0.;vec2 q=vec2(cos(w),sin(w));for(int j=1;j<15;j++){float l=.06*float(j);m=max(m,(hgt(p+q*l)-z)/l);}sun+=1.-smoothstep(.35*k,1.7*k,m);}sun/=5.;
+  vec3 lamp=normalize(vec3(L,1.25));float face=dot(n,lamp)/lamp.z-1.;v[c3]=.994-.135*(1.-ao)-.045*(1.-sun)+.08*max(min(face,0.),-1.2)+.02*min(max(face,0.),1.);}
+ float g=length(p-goal),w=1.5/u;v=mix(v,vec3(.05),smoothstep(.235+w,.235-w,g)*smoothstep(.185-w,.185+w,g));
+ c=vec4(v,1.);}`);
+const SHOW=gl&&prog(`uniform sampler2D board;uniform vec2 ball,lean;uniform float shut,wave,hop;uniform vec2 goal;uniform int look;uniform mat3 spin;${HASH}
+float floorAt(vec2 f){vec3 l=texture(board,f/px).rgb;return clamp(l.r+lean.x*(l.g-l.r)+lean.y*(l.b-l.r),0.,1.);}
+void main(){vec2 s=vec2(gl_FragCoord.x,px.y-gl_FragCoord.y),P=org+s/u;float v=floorAt(gl_FragCoord.xy);vec2 L=vec2(-.5,-.62)-.42*lean;
  float fl=1.+DEEP/D,k=1.+(DEEP-R)/D;vec2 F=mid+(P-mid)*fl;
  // where it touches, and a soft shade away from the light
- float a=length(F-ball)/R,b=length(F-ball-vec2(.10,.125))/R;v*=1.-.42*exp(-a*a*1.5)-.17*exp(-b*b*1.1);
+ float a=length(F-ball)/R,b=length(F-ball+L*(.2+hop*1.1))/R;float dim=look==1?.45:look==3?.75:1.;v*=1.-dim*.42*exp(-a*a*1.5)*exp(-hop*7.)-dim*.17*exp(-b*b*1.1/(1.+hop*2.));if(look==1)v+=.10*exp(-dot(F-ball+L*.42,F-ball+L*.42)*26.);
  float w=length(P-goal)-wave*5.5;v-=.07*exp(-w*w*9.)*smoothstep(1.,.2,wave)*step(.001,wave);
- vec2 o=(P-(mid+(ball-mid)/k))*k/R;float r=length(o),e=k/(u*R);
- if(r<1.+e){float q=min(r,1.);vec3 n=vec3(q*o/max(r,1e-4),sqrt(1.-q*q));vec3 f=reflect(vec3(0,0,-1),n);
-  float rim=pow(1.-n.z,2.6),win=smoothstep(.80,.93,dot(f,normalize(vec3(-.52,-.66,.62)))),low=max(0.,dot(n,normalize(vec3(.5,.62,.45))));
-  float B=.03+.55*rim+.95*win*(1.-rim)+.13*pow(low,3.);v=mix(v,B,smoothstep(1.+e,1.-e,r));}
- v=mix(.992,v,shut);c=vec4(vec3(v+(hash(gl_FragCoord.xy)-.5)/200.),1.);}`);
+ vec2 o=(P-(mid+(ball-mid)/k))*k/R/(1.+hop*.55);float r=length(o),e=k/(u*R);
+ vec3 col=vec3(v);if(r<1.+e){float q=min(r,1.);vec3 n=vec3(q*o/max(r,1e-4),sqrt(1.-q*q));vec3 f=reflect(vec3(0,0,-1),n);
+  float rim=pow(1.-n.z,2.6),win=smoothstep(.80,.93,dot(f,normalize(vec3(-.52,-.66,.62)-vec3(lean*.5,0.)))),low=max(0.,dot(n,normalize(vec3(.5,.62,.45))));
+  vec3 q3=n*spin,B;float day=max(0.,dot(n,normalize(vec3(L,.95))));
+  if(look==0)B=vec3(.03+.55*rim+.95*win*(1.-rim)+.13*pow(low,3.));
+  else if(look==1){float g=floorAt(gl_FragCoord.xy+vec2(-n.x,n.y)*u*R*1.7*q);B=vec3(g*.97-.10*(1.-low)*q-.62*pow(q,7.)+.16*pow(low,5.)*q+.9*win)*vec3(.985,.995,1.);}
+  else if(look==2){float t=length(q3.xy*vec2(1.,.72)+.10*sin(q3.z*3.+vec2(0.,1.7))+vec2(.35,.1)),w=.5+.5*sin(t*24.+sin(q3.z*5.)*.7);B=mix(vec3(.80,.63,.45),vec3(.68,.49,.32),w*w*.75)*(.50+.62*day)+.10*smoothstep(.55,1.,dot(f,normalize(vec3(L,.8))))-.12*rim;}
+  else{float seam=1.-smoothstep(.0,.035,abs(q3.y));B=vec3(.60+.42*day-.10*seam-.16*rim);}
+  col=mix(vec3(v),clamp(B,0.,1.),smoothstep(1.+e,1.-e,r));}
+ col=mix(vec3(.992),col,shut);c=vec4(col+vec3((hash(gl_FragCoord.xy)-.5)/200.),1.);}`);
+// how the ball is turned; it turns as far as it rolls
+let spin=[1,0,0,0,.8,.6,0,-.6,.8];
+function rollBy(dx,dy){const l=Math.hypot(dx,dy);if(l<1e-5||l>1)return;const x=dx/l,y=dy/l,c=Math.cos(l/R),n=Math.sin(l/R);for(let i=0;i<9;i+=3){const a=spin[i],b=spin[i+1],z=spin[i+2],d=a*x+b*y,e=d*c+z*n-d;spin[i]=a+x*e;spin[i+1]=b+y*e;spin[i+2]=z*c-d*n}}
 let map=null,board=null,fb=null,V=null;
 const tex=(f)=>{const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);for(const[k,v]of[[gl.TEXTURE_MIN_FILTER,f],[gl.TEXTURE_MAG_FILTER,f],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,v);return t};
 // how far each spot is from the middle of the nearest channel
@@ -203,16 +259,16 @@ function size(){
   common(LIT);gl.bindTexture(gl.TEXTURE_2D,map);gl.uniform2f(LIT.u('span'),S.W+EDGE*2,S.H+EDGE*2);gl.drawArrays(gl.TRIANGLES,0,3);gl.bindFramebuffer(gl.FRAMEBUFFER,null);draw();
 }
 function draw(){
-  if(!gl||!V)return;common(SHOW);gl.bindTexture(gl.TEXTURE_2D,board);gl.uniform2f(SHOW.u('ball'),S.px,S.py);gl.uniform1f(SHOW.u('wave'),S.done?S.done/1.1:0);gl.uniform1f(SHOW.u('shut'),ease(S.born/.45)*(1-ease((S.done-1)/.4)));gl.drawArrays(gl.TRIANGLES,0,3);
+  if(!gl||!V)return;common(SHOW);gl.bindTexture(gl.TEXTURE_2D,board);gl.uniform2f(SHOW.u('ball'),S.px,S.py);gl.uniform2f(SHOW.u('lean'),S.lx,S.ly);gl.uniform1f(SHOW.u('hop'),S.z);gl.uniform1i(SHOW.u('look'),B.look);gl.uniformMatrix3fv(SHOW.u('spin'),false,spin);gl.uniform1f(SHOW.u('wave'),S.done?S.done/1.1:0);gl.uniform1f(SHOW.u('shut'),ease(S.born/.45)*(1-ease((S.done-1)/.4)));gl.drawArrays(gl.TRIANGLES,0,3);
 }
 new ResizeObserver(()=>{if(state==='ready'&&V&&!fitsShape())load();else size()}).observe($('stage'));
 cv.addEventListener('webglcontextlost',e=>e.preventDefault());cv.addEventListener('webglcontextrestored',()=>location.reload());
 let was=0,acc=0;
 function frame(n){
-  const dt=Math.min(.05,(n-was)/1000||0);was=n;S.born+=dt;
+  const dt=Math.min(.05,(n-was)/1000||0);was=n;S.born+=dt;if(n-jolt>70)S.jx=S.jy=0;{const q=1-Math.exp(-dt*9),on=S.mode==='tilt'?1:0;S.lx+=(S.tx*on-S.lx)*q;S.ly+=(S.ty*on-S.ly)*q}
   if(S.playing){acc+=dt;while(acc>=1/240&&S.playing){step(1/240);acc-=1/240}}
   else if(S.done){S.done+=dt;if(S.done>1.45){S.level++;store.set('level.'+S.kind,S.level);load();S.playing=state==='playing'}}
-  [S.x,S.y]=S.edge?at(S.edge,S.s):[S.pts[S.node].x,S.pts[S.node].y];const q=1-Math.exp(-dt*38);S.px+=(S.x-S.px)*q;S.py+=(S.y-S.py)*q;
+  [S.x,S.y]=S.edge?at(S.edge,S.s):[S.pts[S.node].x,S.pts[S.node].y];const q=1-Math.exp(-dt*38);const mx=(S.x-S.px)*q,my=(S.y-S.py)*q;S.px+=mx;S.py+=my;rollBy(mx,my);
   hum();draw();requestAnimationFrame(frame);
 }
 label();load();requestAnimationFrame(frame);
