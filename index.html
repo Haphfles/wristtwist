@@ -1,27 +1,26 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <title>Tilt maze</title>
-<meta name="claude:search" content="A minimalist 3D ball-in-a-maze puzzle game for phones, in pure black and white, like a wooden labyrinth toy. The player tilts the phone to roll a ball through standing walls to the ring, avoiding black holes. Mazes grow with each level. Touch drag and arrow keys also work.">
-<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<meta name="claude:search" content="A minimalist full-screen ball-in-a-maze puzzle game for phones, like a labyrinth toy built into the phone. The player tilts the phone to roll a glossy black ball through a still, softly lit white 3D maze to the ring, avoiding holes. Mazes grow with each level. Touch drag and arrow keys also work.">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="theme-color" content="#fafafa">
 <style>
 *{box-sizing:border-box;min-width:0}
-html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none}
-body{color-scheme:dark;background:#000;color:#fff;font:500 16px/1.4 "Helvetica Neue",Helvetica,Arial,sans-serif;display:flex;flex-direction:column;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-header{display:flex;justify-content:space-between;padding:16px 24px 8px;font-size:20px;font-variant-numeric:tabular-nums}
-main{flex:1;min-height:0;position:relative;touch-action:none}
+html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none;position:fixed;inset:0;width:100%}
+body{color-scheme:light;background:#fafafa;color:#000;font:500 16px/1.4 "Helvetica Neue",Helvetica,Arial,sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+main{position:absolute;inset:0;touch-action:none;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
 canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
-footer{height:176px;padding:0 24px;text-align:center}
-footer>div{max-width:340px;margin:0 auto}
 [hidden]{display:none!important}
-p{margin:0 0 12px;min-height:44px;display:grid;place-items:center;text-wrap:balance}
-.row{display:flex;gap:8px}
-button{flex:1;font:inherit;min-height:48px;border:0;border-radius:24px;padding:0 12px;color:#fff;background:#000;cursor:pointer;touch-action:manipulation}
-#go{background:#fff;color:#000}
-button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+#card{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(296px,100% - 32px);padding:24px 20px 12px;border-radius:32px;background:#fff;text-align:center;box-shadow:0 2px 6px #0002,0 24px 60px #0005}
+#lvl{display:block;font-size:72px;line-height:1;font-weight:300;letter-spacing:-.03em}
+p{margin:10px 0 18px;text-wrap:balance}
+.row{display:flex;gap:4px}
+button{flex:1;font:inherit;min-height:50px;border:0;border-radius:25px;padding:0 10px;color:#000;background:none;cursor:pointer;touch-action:manipulation}
+#go{background:#000;color:#fff}
+button:focus-visible{outline:2px solid #000;outline-offset:2px}
 </style></head><body>
-<header><span id="lvl" aria-label="Level">1</span><span id="time">0.0</span></header>
 <main id="stage"><canvas id="c" aria-label="Maze with a ball"></canvas></main>
-<footer><div id="card"><p id="msg" role="status">Tilt to roll the ball to the ring. Tap the maze to recentre.</p><div class="row"><button id="go">Tilt</button><button id="alt">Touch</button></div><div class="row"><button id="speed">Normal</button><button id="snd">Sound on</button></div></div></footer>
+<div id="card"><span id="lvl" aria-label="Level">1</span><p id="msg" role="status">Tilt to roll the ball to the ring. Tap the screen to pause.</p><div class="row"><button id="go">Tilt</button><button id="alt">Touch</button></div><div class="row"><button id="speed">Normal</button><button id="snd">Sound on</button></div></div>
 <script>
 const THREE=(()=>{/**
  * @license
@@ -44,8 +43,10 @@ let speed=store.get('speed','normal'),sound=store.get('sound',true);if(!SPEEDS[s
 /* ---- maze ---- */
 const rng=s=>()=>{s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
 const DIR=[[0,-1],[1,0],[0,1],[-1,0]];
+// as many cells along the long side as the screen has room for
+function shape(n){const v=view(),q=clamp(Math.max(v.w/v.h,v.h/v.w),1,2.4),a=Math.min(4+(n>>1),8),b=Math.round(a*q);return v.w>v.h?[b,a]:[a,b]}
 function build(n){
-  const r=rng(n*7919),W=Math.min(4+Math.floor((n+1)/2),9),H=Math.round(W*1.45),open=Array.from({length:W*H},()=>[0,0,0,0]),seen=new Set([0]),st=[0],from={};
+  const r=rng(n*7919),[W,H]=shape(n),open=Array.from({length:W*H},()=>[0,0,0,0]),seen=new Set([0]),st=[0],from={};
   while(st.length){const c=st.at(-1),x=c%W,y=c/W|0,o=DIR.map(([a,b],d)=>[x+a,y+b,d]).filter(([a,b])=>a>=0&&b>=0&&a<W&&b<H&&!seen.has(b*W+a));
     if(!o.length){st.pop();continue}const[a,b,d]=o[r()*o.length|0],m=b*W+a;open[c][d]=1;open[m][(d+2)%4]=1;from[m]=c;seen.add(m);st.push(m)}
   const path=[];for(let c=W*H-1;c!==undefined;c=from[c])path.unshift(c);
@@ -58,8 +59,8 @@ function build(n){
   Object.assign(S,{W,H,segs,holes,path});
 }
 function reset(){S.x=S.y=.5;S.vx=S.vy=S.falling=0}
-function load(){build(S.level);reset();S.t=S.drops=0;$('lvl').textContent=S.level;hud();raise()}
-function hud(){$('time').textContent=S.t.toFixed(1)}
+function load(){build(S.level);reset();S.t=S.drops=0;$('lvl').textContent=S.level;raise()}
+
 
 /* ---- tilt ---- */
 let rest=null,heard=0;
@@ -89,11 +90,11 @@ async function askMotion(){
 
 /* ---- touch and keys ---- */
 let grab=null;const keys={};
-$('stage').addEventListener('pointerdown',e=>{if(S.mode==='tilt'&&S.playing){rest=null;S.tx=S.ty=0}if(S.mode==='touch'&&S.playing&&e.target.tagName!=='BUTTON'){grab={id:e.pointerId,x:e.clientX,y:e.clientY};$('stage').setPointerCapture(e.pointerId)}});
-$('stage').addEventListener('pointermove',e=>{if(grab?.id===e.pointerId){S.tx=clamp((e.clientX-grab.x)/70,-1,1);S.ty=clamp((e.clientY-grab.y)/70,-1,1)}});
-for(const n of['pointerup','pointercancel'])$('stage').addEventListener(n,()=>{if(grab){grab=null;S.tx=S.ty=0}});
+$('stage').addEventListener('pointerdown',e=>{if(!S.playing||grab)return;grab={id:e.pointerId,x:e.clientX,y:e.clientY,t:performance.now(),far:0};$('stage').setPointerCapture(e.pointerId)});
+$('stage').addEventListener('pointermove',e=>{if(grab?.id!==e.pointerId)return;const x=e.clientX-grab.x,y=e.clientY-grab.y;grab.far=Math.max(grab.far,Math.hypot(x,y));if(S.mode==='touch'){S.tx=clamp(x/70,-1,1);S.ty=clamp(y/70,-1,1)}});
+for(const n of['pointerup','pointercancel'])$('stage').addEventListener(n,e=>{if(grab?.id!==e.pointerId)return;const tap=n==='pointerup'&&grab.far<10&&performance.now()-grab.t<350;grab=null;if(S.mode==='touch')S.tx=S.ty=0;if(tap&&S.playing)pause()});
 const key=(e,v)=>{if(!e.key.startsWith('Arrow')||S.mode!=='touch')return;e.preventDefault();keys[e.key]=v;S.tx=((keys.ArrowRight|0)-(keys.ArrowLeft|0))*.7;S.ty=((keys.ArrowDown|0)-(keys.ArrowUp|0))*.7};
-addEventListener('keydown',e=>key(e,1));addEventListener('keyup',e=>key(e,0));
+addEventListener('keydown',e=>key(e,1));addEventListener('keyup',e=>key(e,0));addEventListener('keydown',e=>{if(e.key==='Escape'&&S.playing)pause()});
 
 /* ---- sound ---- */
 let ac=null,lastKnock=0;
@@ -106,57 +107,86 @@ function step(dt){
   if(S.falling){S.falling+=dt;S.x+=(S.hole[0]-S.x)*dt*14;S.y+=(S.hole[1]-S.y)*dt*14;if(S.falling>.6)reset();return}
   const k=ACCEL*SPEEDS[speed],d=Math.exp(-DRAG*dt);S.vx=(S.vx+S.tx*k*dt)*d;S.vy=(S.vy+S.ty*k*dt)*d;S.x+=S.vx*dt;S.y+=S.vy*dt;
   for(const[a,b,c,e]of S.segs){const nx=S.x-clamp(S.x,a,c),ny=S.y-clamp(S.y,b,e),q=Math.hypot(nx,ny),m=R+WALL;if(q>=m||q<1e-6)continue;const ux=nx/q,uy=ny/q,v=S.vx*ux+S.vy*uy;S.x+=ux*(m-q);S.y+=uy*(m-q);if(v<0){knock(-v);const j=-v>.8?1+BOUNCE:1;S.vx-=ux*v*j;S.vy-=uy*v*j}}
-  for(const h of S.holes)if(Math.hypot(S.x-h[0],S.y-h[1])<.2){S.hole=h;S.falling=.001;S.drops++;hud();tone(420,.45,.25,'sine',70);if(sound)navigator.vibrate?.(60);return}
+  for(const h of S.holes)if(Math.hypot(S.x-h[0],S.y-h[1])<.2){S.hole=h;S.falling=.001;S.drops++;tone(420,.45,.25,'sine',70);if(sound)navigator.vibrate?.(60);return}
   if(Math.hypot(S.x-S.W+.5,S.y-S.H+.5)<.22)win();
 }
+let state='ready';
+function card(s,a,b){state=s;S.playing=false;S.tx=S.ty=0;$('go').textContent=a;$('alt').textContent=b;$('card').hidden=false}
+function pause(){$('msg').textContent='Paused';card('paused','Resume','Restart')}
 function win(){
   S.playing=false;S.x=S.W-.5;S.y=S.H-.5;S.vx=S.vy=0;[523,659,784].forEach((f,i)=>tone(f,.25,.2,'triangle',f,i*.11));
   const best=store.get('best',{}),old=best[S.level],t=+S.t.toFixed(1);if(!old||t<old){best[S.level]=t;store.set('best',best)}
-  store.set('level',S.level+1);$('msg').textContent=!old||t<old?t.toFixed(1)+' seconds'+(old?', your best':''):`${t.toFixed(1)} seconds, best ${old.toFixed(1)}`;$('go').textContent='Next';$('alt').textContent='Again';$('card').hidden=false;
+  store.set('level',S.level+1);$('msg').textContent=!old||t<old?t.toFixed(1)+' seconds'+(old?', your best':''):`${t.toFixed(1)} seconds, best ${old.toFixed(1)}`;card('won','Next','Again');
 }
 function start(){rest=null;S.tx=S.ty=0;S.playing=true;$('card').hidden=true}
-$('go').onclick=async()=>{wake();if(S.mode){S.level++;load();return start()}$('go').disabled=true;let bad;try{bad=await askMotion()}catch{bad='Motion could not be switched on here. Touch works anywhere.'}$('go').disabled=false;if(bad)$('msg').textContent=bad;else{S.mode='tilt';start()}};
-$('alt').onclick=()=>{wake();if(S.mode)load();else S.mode='touch';start()};
+// the whole screen, where the browser allows it, and no turning of the picture while the phone is tilted
+async function fill(){const d=document.documentElement;if(document.fullscreenElement||!d.requestFullscreen||!matchMedia('(pointer:coarse)').matches)return;try{await d.requestFullscreen({navigationUI:'hide'});await screen.orientation?.lock?.('portrait').catch(()=>{});await wait(250)}catch{}}
+$('go').onclick=async()=>{
+  wake();if(state==='won'){S.level++;await fill();load();return start()}if(state==='paused'){await fill();return start()}
+  $('go').disabled=true;let bad;try{const m=askMotion();if(!asking)await fill();bad=await m;if(asking&&!bad)await fill()}catch{bad='Motion could not be switched on here. Touch works anywhere.'}
+  $('go').disabled=false;if(bad)$('msg').textContent=bad;else{S.mode='tilt';if(!fitsShape())load();start()}
+};
+$('alt').onclick=async()=>{wake();await fill();if(state==='ready')S.mode='touch';if(state!=='ready'||!fitsShape())load();start()};
 const label=()=>{$('speed').textContent=speed[0].toUpperCase()+speed.slice(1);$('snd').textContent='Sound '+(sound?'on':'off')};
 $('speed').onclick=()=>{const k=Object.keys(SPEEDS);speed=k[(k.indexOf(speed)+1)%k.length];store.set('speed',speed);label()};
 $('snd').onclick=()=>{sound=!sound;store.set('sound',sound);label()};
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S.playing)wake()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&S.playing)pause()});
 
-/* ---- 3D, in two tones: whatever faces up is white, sides and shadows are black ---- */
-const T=THREE,TALL=.42,SHADE=[.16,.2],flat=(c,o)=>new T.MeshBasicMaterial({color:c,side:T.DoubleSide,...o}),white=flat(0xffffff),black=flat(0);
-const gl=new T.WebGLRenderer({canvas:cv,antialias:true}),scene=new T.Scene(),cam=new T.PerspectiveCamera(32,1,1,200),tray=new T.Group();scene.background=new T.Color(0);scene.add(tray);
-// the ball: black with a white band and caps, so that it is seen to roll, and a white rim to part it from the shadows
-const skin=document.createElement('canvas');skin.width=512;skin.height=256;{const k=skin.getContext('2d');k.fillStyle='#000';k.fillRect(0,0,512,256);k.fillStyle='#fff';k.fillRect(0,0,512,44);k.fillRect(0,212,512,44);k.fillRect(0,114,512,28)}
-const ball=new T.Mesh(new T.SphereGeometry(R*.92,40,28),new T.MeshBasicMaterial({map:new T.CanvasTexture(skin)})),rim=new T.Mesh(new T.SphereGeometry(R,40,28),new T.MeshBasicMaterial({color:0xffffff,side:T.BackSide}));ball.material.map.anisotropy=8;scene.updateMatrixWorld();
-let maze=null,lx=0,ly=0,px=.5,py=.5;
-const plate=(w,x,y,z,m,geo)=>{const o=new T.Mesh(geo,m);o.position.set(x,-y,z);w.add(o)};
+/* ---- 3D: the phone is the box. The maze is still and its light is worked out once; only the ball moves ---- */
+const T=THREE,TALL=.55,PX=28,LIGHT=Math.atan2(-.78,-.62),HOLE=.25;
+const gl=new T.WebGLRenderer({canvas:cv,antialias:true}),scene=new T.Scene(),cam=new T.PerspectiveCamera(40,1,1,200);scene.background=new T.Color(0xfafafa);
+const paint=(w,h,f)=>{const c=document.createElement('canvas');c.width=w;c.height=h;f(c.getContext('2d'));const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;return t};
+const glow=(k,x,y,r,stops,q=0)=>{const g=k.createRadialGradient(x,y,q,x,y,r);stops.forEach(([p,c])=>g.addColorStop(p,c));k.fillStyle=g;k.fillRect(0,0,256,256)};
+// walls: brightest on top, sides shaded by the way they face and darker towards the floor
+const wallMat=new T.ShaderMaterial({vertexShader:'varying vec3 n;varying float h;void main(){vec4 p=instanceMatrix*vec4(position,1.);n=normalize(mat3(instanceMatrix)*normal);h=p.z/'+TALL.toFixed(3)+';gl_Position=projectionMatrix*modelViewMatrix*p;}',fragmentShader:'varying vec3 n;varying float h;void main(){float d=dot(normalize(n.xy+1e-5),vec2(-.62,.78));float s=(.72+.2*d)*mix(.7,1.,smoothstep(0.,1.,h));gl_FragColor=vec4(vec3(n.z>.5?.98:s),1.);}'});
+// the ball: polished black, with a soft window of light in it and the white walls along its edge
+const ball=new T.Mesh(new T.SphereGeometry(R,64,48),new T.MeshMatcapMaterial({matcap:paint(256,256,k=>{
+  glow(k,128,128,128,[[0,'#1c1c1c'],[.62,'#070707'],[.84,'#1a1a1a'],[.95,'#6a6a6a'],[1,'#a8a8a8']]);
+  k.save();k.translate(88,78);k.rotate(-.67);k.scale(1.5,1);k.translate(-128,-128);glow(k,128,128,30,[[0,'#fff'],[.55,'#fffffff0'],[1,'#ffffff00']]);k.restore();
+  glow(k,168,184,58,[[0,'#ffffff30'],[1,'#ffffff00']])})})),
+ dusk=new T.MeshBasicMaterial({transparent:true,depthWrite:false,map:paint(256,256,k=>glow(k,128,128,128,[[0,'#000000b8'],[.45,'#0000008a'],[.75,'#00000026'],[1,'#00000000']]))}),
+ near=new T.Mesh(new T.PlaneGeometry(R*2.9,R*2.9),dusk),far=new T.Mesh(new T.PlaneGeometry(R*3.3,R*3.3),dusk),
+ pit=new T.MeshBasicMaterial({map:paint(256,256,k=>{k.fillStyle='#000';k.fillRect(0,0,256,256);glow(k,108,100,170,[[0,'#000'],[.55,'#050505'],[.8,'#2c2c2c'],[1,'#666']])})}),ink=new T.MeshBasicMaterial({color:0x0a0a0a});
+// light on the floor: how much sky each point sees between the walls, and a lamp at the top left with a soft edge to its shadow
+function light(){
+  const{W,H,segs}=S,w=W*PX,h=H*PX,wall=new Uint8Array(w*h),hw=WALL*PX;
+  for(const[a,b,c,d]of segs)for(let y=Math.max(0,Math.floor(b*PX-hw));y<Math.min(h,d*PX+hw);y++)for(let x=Math.max(0,Math.floor(a*PX-hw));x<Math.min(w,c*PX+hw);x++)wall[y*w+x]=1;
+  const reach=(x,y,cx,cy,max)=>{for(let l=.6;l<max;l+=1+l*.05){const i=x+cx*l|0,j=y+cy*l|0;if(i<0||j<0||i>=w||j>=h||wall[j*w+i])return l/PX}return 9};
+  const sky=Array.from({length:16},(_,i)=>[Math.cos((i+.5)*Math.PI/8),Math.sin((i+.5)*Math.PI/8)]),lamp=[-.3,-.18,-.06,.06,.18,.3].map(o=>[Math.cos(LIGHT+o),Math.sin(LIGHT+o)]);
+  return paint(w,h,k=>{const im=k.createImageData(w,h),D=im.data;for(let y=0;y<h;y++)for(let x=0;x<w;x++){let o=0,l=0;const X=x+.5,Y=y+.5,i=(y*w+x)*4;if(!wall[y*w+x]){
+    for(const[a,b]of sky){const d=reach(X,Y,a,b,PX*2.2);o+=d*d/(d*d+TALL*TALL)}for(const[a,b]of lamp){const d=clamp((reach(X,Y,a,b,PX*.8)-.26)/.36,0,1);l+=d*d*(3-2*d)}}
+    D[i]=D[i+1]=D[i+2]=255*(.4+.36*o/16+.21*l/6);D[i+3]=255}k.putImageData(im,0,0)});
+}
+let maze=null;
+const plate=(x,y,z,m,geo)=>{const o=new T.Mesh(geo,m);o.position.set(x,-y,z);maze.add(o)};
 function raise(){
-  if(maze){tray.remove(maze);maze.traverse(o=>{if(o!==ball&&o!==rim)o.geometry?.dispose()})}
-  maze=new T.Group();const{W,H,segs,holes}=S;maze.position.set(-W/2,H/2,0);tray.add(maze);
-  plate(maze,W/2,H/2,0,white,new T.PlaneGeometry(W,H));
-  const box=new T.InstancedMesh(new T.BoxGeometry(1,1,1),black,segs.length),top=new T.InstancedMesh(new T.PlaneGeometry(1,1),white,segs.length),m=new T.Matrix4(),pos=[];
-  segs.forEach(([a,b,c,d],i)=>{const x0=a-WALL,y0=b-WALL,x1=c+WALL,y1=d+WALL,[u,v]=SHADE;m.makeScale(x1-x0,y1-y0,TALL).setPosition((x0+x1)/2,-(y0+y1)/2,TALL/2);box.setMatrixAt(i,m);m.makeScale(x1-x0-.056,y1-y0-.056,1).setPosition((x0+x1)/2,-(y0+y1)/2,TALL+.006);top.setMatrixAt(i,m); // the black left round each top is its edge
-    const q=[[x0,y0],[x1,y0],[x1+u,y0+v],[x1+u,y1+v],[x0+u,y1+v],[x0,y1]].map(([x,y])=>[Math.min(x,W),-Math.min(y,H),.004]);for(let k=1;k<5;k++)pos.push(...q[0],...q[k],...q[k+1])});
-  box.frustumCulled=top.frustumCulled=false;maze.add(box,top);const sh=new T.BufferGeometry();sh.setAttribute('position',new T.Float32BufferAttribute(pos,3));maze.add(new T.Mesh(sh,black));
-  for(const[x,y]of holes){plate(maze,x,y,.008,white,new T.CircleGeometry(.235,40));plate(maze,x,y,.012,black,new T.CircleGeometry(.2,40))}
-  const X=W-.5,Y=H-.5;plate(maze,X,Y,.008,white,new T.CircleGeometry(.4,48));plate(maze,X,Y,.012,black,new T.RingGeometry(.27,.35,48));
-  maze.add(ball,rim);ball.quaternion.setFromEuler(new T.Euler(.9,.3,.5));px=S.x;py=S.y;size();
+  if(maze){scene.remove(maze);maze.traverse(o=>{if(o!==ball&&o!==near&&o!==far){o.geometry?.dispose();if(o.userData.own){o.material.map.dispose();o.material.dispose()}}})}
+  maze=new T.Group();const{W,H,segs,holes}=S,m=new T.Matrix4();scene.add(maze);
+  plate(W/2,H/2,0,new T.MeshBasicMaterial({map:light()}),new T.PlaneGeometry(W,H));maze.children[0].userData.own=true;
+  // the rim runs on past the edge of the screen
+  const box=[[-9,-9,WALL,H+9],[W-WALL,-9,W+9,H+9],[-9,-9,W+9,WALL],[-9,H-WALL,W+9,H+9]],ends=new Map();
+  for(const[a,b,c,d]of segs){if((a===c&&(a===0||a===W))||(b===d&&(b===0||b===H)))continue;box.push(a===c?[a-WALL,b,a+WALL,d]:[a,b-WALL,c,b+WALL]);ends.set(a+','+b,[a,b]);ends.set(c+','+d,[c,d])}
+  const walls=new T.InstancedMesh(new T.BoxGeometry(1,1,1),wallMat,box.length),posts=new T.InstancedMesh(new T.CylinderGeometry(1,1,1,28).rotateX(Math.PI/2),wallMat,ends.size||1);
+  box.forEach(([a,b,c,d],i)=>walls.setMatrixAt(i,m.makeScale(c-a,d-b,TALL).setPosition((a+c)/2,-(b+d)/2,TALL/2)));[...ends.values()].forEach(([x,y],i)=>posts.setMatrixAt(i,m.makeScale(WALL,WALL,TALL).setPosition(x,-y,TALL/2)));
+  walls.frustumCulled=posts.frustumCulled=false;maze.add(walls,posts);
+  for(const[x,y]of holes)plate(x,y,.006,pit,new T.CircleGeometry(HOLE,56));
+  plate(W-.5,H-.5,.006,ink,new T.RingGeometry(.27,.32,72));maze.add(near,far,ball);size();
 }
-// back off until every corner fits, with room for the tray to lean
+const view=()=>{const e=$('stage'),c=getComputedStyle(e),[t,r,b,l]=['Top','Right','Bottom','Left'].map(k=>parseFloat(c['padding'+k])||0),W=e.clientWidth||375,H=e.clientHeight||700;return{W,H,t,l,w:W-l-r,h:H-t-b}};
+const fitsShape=()=>{const[a,b]=shape(S.level);return a===S.W&&b===S.H};
+// the tops of the walls lie on the glass and the floor is behind it, seen from straight ahead
 function size(){
-  const b=$('stage').getBoundingClientRect();if(!b.width||!b.height||!S.W)return;gl.setPixelRatio(Math.min(2.5,devicePixelRatio||1));gl.setSize(b.width,b.height,false);cam.aspect=b.width/b.height;cam.updateProjectionMatrix();
-  const v=new T.Vector3(),fits=d=>{cam.position.set(0,-Math.sin(.2)*d,Math.cos(.2)*d);cam.lookAt(0,0,0);cam.updateMatrixWorld();for(const x of[-1,1])for(const y of[-1,1])for(const z of[0,TALL]){v.set(x*(S.W/2+.1),y*(S.H/2+.1),z).project(cam);if(Math.abs(v.x)>.93||Math.abs(v.y)>.96)return false}return true};
-  let lo=2,hi=150;for(let i=0;i<24;i++){const d=(lo+hi)/2;fits(d)?hi=d:lo=d}fits(hi);
+  const v=view();if(!maze)return;gl.setPixelRatio(Math.min(3,devicePixelRatio||1));gl.setSize(v.W,v.H,false);
+  const u=Math.min(v.w/(S.W+.12),v.h/(S.H+.12)),tall=v.H/u,D=Math.max(tall,v.W/u)*1.15;cam.aspect=v.W/v.H;cam.fov=2*Math.atan(tall/2/D)/RAD;cam.position.set(0,0,TALL+D);cam.updateProjectionMatrix();
+  maze.position.set(-S.W/2+(v.l+v.w/2-v.W/2)/u,S.H/2-(v.t+v.h/2-v.H/2)/u,0);
 }
-new ResizeObserver(size).observe($('stage'));
-const axis=new T.Vector3(),turn=new T.Quaternion();
+new ResizeObserver(()=>{if(state==='ready'&&maze&&!fitsShape())load();else size()}).observe($('stage'));
 function draw(){
-  lx+=(S.tx-lx)*.18;ly+=(S.ty-ly)*.18;tray.rotation.set(ly*.24,lx*.24,0);
-  const dx=S.x-px,dy=S.y-py,l=Math.hypot(dx,dy);px=S.x;py=S.y;if(l>1e-5&&l<1)ball.quaternion.premultiply(turn.setFromAxisAngle(axis.set(dy/l,dx/l,0),l/R));
-  ball.position.set(S.x,-S.y,R-(S.falling?S.falling*S.falling*6:0));rim.position.copy(ball.position);gl.render(scene,cam);
+  const f=S.falling?Math.min(1,S.falling/.42):0,m=ball.material;ball.visible=f<1;near.visible=far.visible=!f;m.depthTest=!f;ball.renderOrder=f?5:0;m.color.setScalar(1-f*f);ball.scale.setScalar(1-f*.4);
+  ball.position.set(S.x,-S.y,R);near.position.set(S.x+.03,-S.y-.04,.012);far.position.set(S.x+.15,-S.y-.19,.014);gl.render(scene,cam);
 }
-let was=0,acc=0,shown='';
-function frame(n){const dt=Math.min(.05,(n-was)/1000||0);was=n;if(S.playing){acc+=dt;S.t+=dt;while(acc>=1/240&&S.playing){step(1/240);acc-=1/240}const t=S.t.toFixed(1);if(t!==shown){shown=t;$('time').textContent=t}}draw();requestAnimationFrame(frame)}
+let was=0,acc=0;
+function frame(n){const dt=Math.min(.05,(n-was)/1000||0);was=n;if(S.playing){acc+=dt;S.t+=dt;while(acc>=1/240&&S.playing){step(1/240);acc-=1/240}}draw();requestAnimationFrame(frame)}
 label();load();requestAnimationFrame(frame);
 }
 </script></body></html>
